@@ -124,17 +124,23 @@ export function inboxSections(every, { scope, pins, workOpen, napOpen, open, lim
   const list = scope.length ? every.filter((x) => scope.includes(x.a.space)) : every;
   const pinned = pins.map((p) => list.find((x) => x.address === p)).filter((x) => x && !x.hidden);
   const rest = list.filter((x) => !pins.includes(x.address));
-  // Active as byCard; Working by when its run started.
-  const out = rest.filter((x) => !x.settledAt && !x.hidden && !x.working).sort(byCard);
-  const work = rest.filter((x) => !x.settledAt && !x.hidden && x.working).sort((x, y) => y.begun - x.begun || byAddress(x, y));
+  // Waiting for input outranks Working, even during a run's short grace period.
+  const active = rest.filter((x) => !x.settledAt && !x.hidden);
+  const input = active.filter((x) => x.blocked).sort(byRecent);
+  const work = active.filter((x) => !x.blocked && x.working).sort((x, y) => y.begun - x.begun || byAddress(x, y));
+  const out = active.filter((x) => !x.blocked && !x.working).sort(byRecent);
   // Soonest back first; pinned ones too: they wake back to their pin.
   const nap = list.filter((x) => x.hidden).sort((x, y) => x.napUntil - y.napUntil || byAddress(x, y));
   const put = rest.filter((x) => x.settledAt).sort((x, y) => y.settledAt[0] - x.settledAt[0] || byAddress(x, y));
-  // Shelves fold by default on this screen; the one in view stays out even folded or past the page, so it's never lost.
+  // Keep the focused card visible even when folded or past the current page.
   const busyRows = workOpen ? work : work.filter((x) => x.viewing);
   const napRows = napOpen ? nap : nap.filter((x) => x.viewing);
   const page = open ? put.slice(0, limit) : [];
   const rows = [...page, ...put.filter((x) => x.viewing && !page.includes(x))];
   const next = Math.min(Infinity, ...every.filter((x) => x.hidden).map((x) => x.napUntil));
-  return { next, ...Object.fromEntries(Object.entries({ list, pinned, out, work, nap, put, busyRows, napRows, rows }).map(([key, xs]) => [key, xs.map((x) => x.a)])) };
+  // Settle follows visible cards; keyboard navigation and search include folded agents.
+  const cards = [...pinned, ...input, ...busyRows, ...out];
+  const ordered = [...pinned, ...input, ...work, ...out, ...nap, ...put];
+  const sections = { list, pinned, input, work, out, nap, put, busyRows, napRows, rows, cards, ordered };
+  return { next, ...Object.fromEntries(Object.entries(sections).map(([key, xs]) => [key, xs.map((x) => x.a)])) };
 }

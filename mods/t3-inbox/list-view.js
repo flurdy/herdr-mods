@@ -43,10 +43,11 @@ export function searchList(view, t, model, results) {
 }
 
 export function inboxList(view, t, model, drag, draw, cx) {
-  const { now, list, every, sp, scope, kids, running, started, pinned, out, work, nap, put, busyRows, napRows, busy } = model;
+  const { now, list, every, sp, scope, kids, running, started, pinned, input, out, work, nap, put, busyRows, napRows, busy } = model;
   const { d, dragging, lifted, plan, cardH, rows, hot, aim, gap, others, placeholder, boundary, pinTo } = drag;
   const { card, slim } = draw;
   const showMore = view.open && put.length > view.limit;
+  const showRecent = work.length > 0 && out.length > 0 && !dragging;
   const zoom = Number(settings()?.zoom) || 1;
   const lit = (id, color) => view.hot === id ? t.foreground : color;
   const scoped = sp.filter((s) => scope.includes(s.id));
@@ -74,8 +75,8 @@ export function inboxList(view, t, model, drag, draw, cx) {
   // while dragging (the lanes' gaps move then), and a change of more than 40 rows just shows. Herdr eases only later
   // changes to an element: a row that moves gets a new id, first drawn where it was, then let go to its place.
   const heightOf = (kind, key) => view.rowH[`${kind}:${key}`] ?? (kind === "slim" ? SLIM + STACK : kind === "marker" ? SHELF + STACK : (view.cardH ?? 78) + CARD_GAP);
-  // Where each row sits in the list (logical px from its top, padding included): Pinned and Active from the top, the
-  // shelves from the bottom once there's room, below the rest when there isn't. While dragging, with the labels,
+  // Pack cards (including Working) from the top. Only Snoozed and Settled hug the bottom
+  // when there's room. While dragging, account for the labels,
   // the gap and the lifted row as the lanes draw them, so a drop goes on from there. The shelves' headers, Show more
   // and Active's empty line move with them (`m:` keys), as T3's list markers do, so nothing slides over them.
   const place = () => {
@@ -84,13 +85,19 @@ export function inboxList(view, t, model, drag, draw, cx) {
     const mark = (key, y, h = heightOf("marker", key)) => { at.set(key, { y, h, kind: "marker" }); return h; };
     let y = LIST_TOP + (dragging ? 24 : 0);
     for (const a of pinned) { if (dragging && plan?.gap === a.address) y += gapH; y += put1(a, "card", y); }
-    if (dragging) y += (plan?.gap === "end-pinned" || plan?.gap === "head-pinned" ? gapH : 0) + 24;
+    if (dragging && (plan?.gap === "end-pinned" || plan?.gap === "head-pinned")) y += gapH;
+    for (const a of input) y += put1(a, "card", y);
+    if (work.length) {
+      y += mark("m:working", y);
+      for (const a of busyRows) y += put1(a, "work", y);
+    }
+    if (showRecent) y += mark("m:recent", y);
+    if (dragging) y += 24;
     for (const a of out) { if (dragging && plan?.gap === a.address) y += gapH; y += put1(a, "card", y); }
     if (!out.length && dragging) y += 36 + CARD_GAP;
     if (!list.length) y += mark("m:empty", y);
     const shelf = [];
     let b = 0;
-    if (work.length) { shelf.push(["m:working", "marker", b]); b += SHELF + STACK; for (const a of busyRows) { shelf.push([a, "work", b]); b += heightOf("work", a.address); } }
     if (nap.length) { shelf.push(["m:snoozed", "marker", b]); b += SHELF + STACK; for (const a of napRows) { shelf.push([a, "slim", b]); b += a.address === d?.from && dragging && plan ? 0 : SLIM + STACK; } }
     if (put.length || dragging) {
       shelf.push(["m:settled", "marker", b]); b += SHELF + STACK;
@@ -181,6 +188,18 @@ export function inboxList(view, t, model, drag, draw, cx) {
   add(boundary("pinned", "Pinned", "pinned", pinTo(others(pinned)[0]?.address)));
   add(gap("head-pinned"));
   addLane("pinned", pinned, card, CARD_GAP, add);
+  addLane("input", input, card, CARD_GAP, add);
+  if (work.length) {
+    add(fly("m:working", "marker", shelf("working-header", "Working", work.length, view.workOpen, () => {
+      view.workOpen = !view.workOpen;
+      localStorage.setItem("working.open", String(view.workOpen));
+    }).on_mouse_move((_e, cx) => aim(null, cx))).mb(STACK));
+    for (const a of busyRows) add(fly(a.address, "work", card(a)).mb(CARD_GAP), a.address);
+  }
+  // Separate finished/idle cards from the foldable Working group. During a drag
+  // the Active drop target already marks this boundary.
+  if (showRecent) add(fly("m:recent", "marker", h_flex().id("recent-header").h(SHELF).px(10)
+    .items_center().text_size(12).font_medium().text_color(t.dim).child("Recent")).mb(STACK));
   add(boundary("active", "Active", "active", { section: "active" }));
   if (dragging && others(out).length === 0 && !(out.length > 0 && !plan)) {
     add(plan?.gap === "head-active" ? gap("head-active") : placeholder("active", "Active"));
@@ -211,14 +230,6 @@ export function inboxList(view, t, model, drag, draw, cx) {
     add(v_flex().flex_none().mt(firstShelf ? 0 : before).mb(after).child(el), address);
     firstShelf = false;
   };
-  if (work.length) {
-    addShelf(fly("m:working", "marker", shelf("working-header", "Working", work.length, view.workOpen, () => {
-      view.workOpen = !view.workOpen;
-      localStorage.setItem("working.open", String(view.workOpen));
-    }).on_mouse_move((_e, cx) => aim(null, cx))));
-    busyRows.forEach((a, i) => addShelf(fly(a.address, "work", card(a)), a.address,
-      i === 0 ? STACK + 2 : CARD_GAP, i === busyRows.length - 1 ? 2 : 0));
-  }
   if (nap.length) {
     addShelf(fly("m:snoozed", "marker", shelf("snoozed-header", "Snoozed", nap.length, view.napOpen, () => {
       view.napOpen = !view.napOpen;

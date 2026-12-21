@@ -1,4 +1,4 @@
-// The Inbox, as T3's: the agents still asking for attention as cards, latest news first, with Working, Snoozed and Settled below.
+// Local T3 order: pinned, waiting for input, working, recent, snoozed, settled.
 // Settled and snoozed live on the agent's own terminal (`settled=<ms>:<turn>`, `snoozed=<wake ms>`): every mod sees them and they end with it.
 
 import { View } from "gpui-kit";
@@ -58,7 +58,7 @@ export default class Inbox extends View {
     // it had ended then, and for one that just stopped, when its run started.
     this.changed = readLocal("changes", {});
     this.open = localStorage.getItem("settled.open") === "true";
-    this.workOpen = localStorage.getItem("working.open") === "true";
+    this.workOpen = localStorage.getItem("working.open") !== "false";
     this.napOpen = localStorage.getItem("snoozed.open") === "true";
     // The card whose snooze menu is open, and the row its keys are on.
     this.napMenu = null;
@@ -346,17 +346,16 @@ export default class Inbox extends View {
     const sections = inboxSections(every.map((a) => ({ a, address: a.address, settledAt: settledAt(a), hidden: hidden(a),
       working: working(a), viewing: viewing(a), since: since(a), begun: begun(a), napUntil: napUntil(a), blocked: state(a) === "blocked" })),
       { scope, pins, workOpen: this.workOpen, napOpen: this.napOpen, open: this.open, limit: this.limit });
-    const { pinned, out, work, nap, put, busyRows, napRows, rows, next } = sections;
+    const { cards, ordered, napRows, rows, next } = sections;
     // A menu whose card went (snoozed, gone) or now needs the person closes, as T3's.
-    if (this.napMenu && ![...pinned, ...out, ...busyRows].some((a) => a.address === this.napMenu && state(a) !== "blocked")) this.napMenu = null;
+    if (this.napMenu && !cards.some((a) => a.address === this.napMenu && state(a) !== "blocked")) this.napMenu = null;
     // Back on time: the next wake redraws (the minute tick would be up to a minute late).
     if (next !== this.nextWake) {
       this.wakeTimer?.cancel();
       this.nextWake = next;
       this.wakeTimer = next < Infinity ? cx.timer.after(Math.min(next - now, DAY), (cx) => { this.nextWake = null; cx.notify(); }) : null;
     }
-    if (publish) this.publishRows(inboxMode, [...pinned, ...out, ...busyRows], [...napRows, ...rows], inView,
-      [...pinned, ...out, ...work, ...nap, ...put]);
+    if (publish) this.publishRows(inboxMode, cards, [...napRows, ...rows], inView, ordered);
     return { now, all, ps, sp, f, every, inView, inboxMode, scope, term, pins, wake, facts, ...fields, ...sections };
   }
 
@@ -376,10 +375,9 @@ export default class Inbox extends View {
   render(cx) {
     if (props()?.customSnooze) return customView(this);
     const t = theme(), zoom = Number(settings()?.zoom) || 1;
-    const model = this.compute(cx, false), { pinned, out, busyRows, napRows, inView, inboxMode, work, nap, put } = model;
+    const model = this.compute(cx, false), { cards, ordered, napRows, inView, inboxMode } = model;
     const tree = v_flex().id("t3-inbox-root").relative().size_full().min_h(0).bg(t.chrome).text_size(14)
       .on_size_change((size) => { this.height = size.height / zoom; this.width = size.width / zoom; });
-    const cards = [...pinned, ...out, ...busyRows], ordered = [...pinned, ...out, ...work, ...nap, ...put];
     let drawn = new Set();
     const { query } = this.inline;
     if (query) {

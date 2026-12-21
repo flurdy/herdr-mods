@@ -9,7 +9,7 @@
     "repository": "https://github.com/JinJieBeWater/herdr-t3-inbox",
     "commit": "cb0282db70cf0d4a40bc9c935c071deb32083c70",
     "path": "mods/t3-inbox",
-    "changes": "Layout owns placement instead of auto-docking. Excludes test harness."
+    "changes": "Layout owns placement. Working precedes finished/idle cards in rendering, navigation, search ties and settle focus. Excludes upstream test harness."
   },
   "huntaway-inbox": {
     "repository": "https://github.com/Hon-Lu/herdr-threads",

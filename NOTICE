@@ -4,7 +4,7 @@ The inbox-trial layout is adapted from Herdr App 0.1.21's main layout
 (https://github.com/herdrdev/herdr-app, Apache-2.0). It replaces the space
 and agent lists and adds the floating bell. The local project-spaces fork
 adds persistent bookmarks to Spaces Sidebar. T3 Inbox is configured not to
-auto-dock. See upstream.json for source revisions, paths and modifications.
+auto-dock and prioritises running agents over finished and idle cards. See upstream.json for source revisions, paths and modifications.
 The two inbox mods include their upstream license files.
 
 Relevant notice from Herdr Power Tools:

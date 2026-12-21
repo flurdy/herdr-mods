@@ -45,7 +45,7 @@ export function inboxSearchResults(model, query) {
   if (!query) return [];
   const name = namer({ terminals: model.all, spaces: model.sp });
   const branches = new Map(model.ps.map((p) => [p.pane, p.branch]));
-  return [...model.pinned, ...model.out, ...model.work, ...model.nap, ...model.put].flatMap((a) => {
+  return model.ordered.flatMap((a) => {
     const title = name(a);
     const score = Math.max(matchQuality(title, query, true), 0.6 * matchQuality(branches.get(a.pane), query, false));
     return score ? [{ a, title, score }] : [];

@@ -3,7 +3,7 @@
 The portable source of the `inbox-trial` layout for Herdr App 0.1.21. Runtime files are vendored at the revisions in [upstream.json](upstream.json). No downloads, plugin installers or package manager are needed.
 
 - **Project Spaces** keeps named local spaces as dimmed bookmarks after their last terminal exits. Click to start a new shell, not to restore processes. Right-click to change the reopen folder or forget an inactive bookmark. Folder membership, icon and colour survive reopening. Unnamed spaces are temporary.
-- **T3 Inbox** replaces the Agents list. Pin, snooze or settle cards; new work brings them back.
+- **T3 Inbox** lists pinned agents, requests for input, Working, recent finished/idle cards, Snoozed and Settled. Working starts expanded and remembers your choice. Alt+↑/↓ follows that order, including folded agents.
 - **Huntaway Inbox** adds a draggable bell on the right. Blocked agents come before completed ones.
 
 ## Installation
