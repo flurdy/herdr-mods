@@ -1,0 +1,19 @@
+Herdr mods
+
+The inbox-trial layout is adapted from Herdr App 0.1.21's main layout
+(https://github.com/herdrdev/herdr-app, Apache-2.0). It replaces the space
+and agent lists and adds the floating bell. The local project-spaces fork
+adds persistent bookmarks to Spaces Sidebar. T3 Inbox is configured not to
+auto-dock. See upstream.json for source revisions, paths and modifications.
+The two inbox mods include their upstream license files.
+
+Relevant notice from Herdr Power Tools:
+
+Herdr Power Tools
+Copyright 2026 Stefano Ginella
+
+This repository includes files derived from Herdr (https://herdr.dev), which is
+licensed under the Apache License, Version 2.0:
+
+- packages/spaces-sidebar/mods/spaces-sidebar/main.js is a modified copy of Herdr's `spaces` mod
+  (version 0.1.21), with parts of its successor `sheet-side` (version 0.1.21). It adds folders to the sidebar.

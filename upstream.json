@@ -1,0 +1,20 @@
+{
+  "project-spaces": {
+    "repository": "https://github.com/stefanoginella/herdr-powertools",
+    "commit": "2b4ec195d240bf40d2da6388d88e511ff66dc236",
+    "path": "packages/spaces-sidebar/mods/spaces-sidebar",
+    "changes": "Local fork: renamed mod and assets, added project bookmarks, menu actions and icon retention. Excludes upstream tests."
+  },
+  "t3-inbox": {
+    "repository": "https://github.com/JinJieBeWater/herdr-t3-inbox",
+    "commit": "cb0282db70cf0d4a40bc9c935c071deb32083c70",
+    "path": "mods/t3-inbox",
+    "changes": "Layout owns placement instead of auto-docking. Excludes test harness."
+  },
+  "huntaway-inbox": {
+    "repository": "https://github.com/Hon-Lu/herdr-threads",
+    "commit": "de04d344f76ef530fd93a482efb6ec99a01a43be",
+    "path": "herdr-huntaway/huntaway-inbox/mods/huntaway-inbox",
+    "changes": "Unmodified runtime."
+  }
+}

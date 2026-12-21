@@ -1,0 +1,4 @@
+* text=auto
+mods/huntaway-inbox/*.js text eol=crlf
+mods/huntaway-inbox/*.svg text eol=crlf
+mods/huntaway-inbox/mod.json text eol=crlf

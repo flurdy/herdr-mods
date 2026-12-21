@@ -1,0 +1,28 @@
+{
+  "place": "none",
+  "title": "Project Spaces",
+  "cloned_from": {
+    "name": "spaces",
+    "version": "0.1.16"
+  },
+  "palette": [
+    {
+      "title": "New Folder",
+      "command": "project-spaces.new-folder",
+      "group": "Project Spaces",
+      "words": "folder group"
+    },
+    {
+      "title": "Fold All Folders",
+      "command": "project-spaces.fold-all",
+      "group": "Project Spaces",
+      "words": "collapse folders"
+    },
+    {
+      "title": "Unfold All Folders",
+      "command": "project-spaces.unfold-all",
+      "group": "Project Spaces",
+      "words": "expand folders"
+    }
+  ]
+}

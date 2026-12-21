@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import {sync, rebind, edit, forget, target, restore} from "../mods/project-spaces/bookmarks.js";
+const space = {id:"one",name:"One",named:true,folder:"/same"};
+const other = {...space,id:"two",name:"Two"};
+const group = {id:"g",spaces:["one","two"]};
+const live = [space,other,{...space,id:"tmp",named:false},{...space,id:"server/r",machine:"server"}];
+let b = sync([],live,[group]);
+assert.deepEqual(b.map(x=>x.id),["one","two"]);
+b = edit(b,"one","/my folder");
+b = sync(b,[{...space,name:"New",folder:"/elsewhere"},other],[group]);
+b = sync(b,[other],[group]);
+assert.deepEqual(target(b[0]),{name:"New",folder:"/my folder",machine:""});
+assert.equal(b[0].group,"g");
+assert.deepEqual(sync(b,[other],[group]),b);
+const next = rebind([...b,{...b[0],id:"new"}],"one","new");
+assert.deepEqual(next.map(x=>x.id),["new","two"]);
+assert.equal(next[0].dir,"/my folder");
+assert.equal(sync(next,[],[])[0].group,null);
+assert.equal(sync(next,[{...other,named:false}],[group]).length,1);
+assert.deepEqual(forget(b,"one"),[b[1]]);
+console.log("Bookmark lifecycle passed");
+
+for (const icon of ["docker","🎁",{tint:"data/spaces-sidebar/icons/test.svg"}]) {
+  const active = sync([],live,[group],{one:icon},{one:"#123456"});
+  const closed = sync(active,[other],[group]);
+  assert.deepEqual(closed[0].icon,icon,"lost icon on close");
+  assert.equal(closed[0].color,"#123456");
+  const pending = rebind(closed,"one","fresh");
+  assert.ok(sync(pending,[other],[group])[0].restore);
+  const now = [{...space,id:"fresh"},other];
+  const icons = restore(pending,now,{two:"star"},"icon");
+  const colors = restore(pending,now,{fresh:"ansi1"},"color");
+  assert.deepEqual(icons,{fresh:icon,two:"star"});
+  assert.deepEqual(colors,{fresh:"#123456"});
+  const bound = sync(pending,now,[group],icons,colors);
+  assert.equal(bound[0].restore,undefined);
+  assert.deepEqual(restore(bound,now,{},"icon"),{});
+  assert.equal(sync(bound,now,[group],{},colors)[0].icon,null,"reset must stick");
+}
+console.log("Icon, color, delayed reopen and reset checks passed");
