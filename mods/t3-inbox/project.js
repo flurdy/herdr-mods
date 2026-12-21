@@ -1,6 +1,5 @@
-// A space's mark, as T3 Code's sidebar draws a project (ProjectFavicon): the project's own icon when it has
-// one, else a monogram tinted with a color its name picks.
-import { image, svg } from "gpui-kit";
+// Use the sidebar's Space mark when configured, otherwise T3's favicon or monogram.
+import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { checking, exec, readTextFile, appHome, settings, shared, setShared, spaces, panes, run } from "herdr";
 import { Buffer } from "buffer";
@@ -8,6 +7,8 @@ import { createHash } from "crypto";
 import * as fs from "fs/promises";
 import { KEY } from "./store.js";
 import { alpha } from "./color.js";
+import { lettersOn, markFill } from "./colors.js";
+import { letterMark, spaceTile } from "./marks.js";
 import { prepareSpace } from "./space-arrival.js";
 
 // T3's project colors in its order, each as Tailwind's 400 (dark themes) and 600 (light).
@@ -59,6 +60,19 @@ function drawOf(ps) {
 // `ps`: panes(), read once by the caller's draw (each read copies every pane). `follow`: drawn beside a mod that keeps looking
 // (t3-spaces, t3-inbox), so it asks only where no one has answered yet.
 export function projectMark(mod, s, size, t, ps, follow) {
+  if (s?.id && ps) {
+    const draw = drawOf(ps);
+    const icons = draw.spaceIcons ??= shared("space.icons") ?? {};
+    const colors = draw.spaceColors ??= shared("space.colors") ?? {};
+    const chosen = icons[s.id], color = colors[s.id];
+    if (chosen || color) {
+      const letters = draw.letters ??= lettersOn();
+      const fill = markFill(t, color, letters);
+      if (chosen) return spaceTile(chosen, fill, size);
+      return h_flex().size(size).flex_none().items_center().justify_center()
+        .child(letters ? letterMark(s.name ?? "", fill) : div().size(Math.min(size, 12)).rounded(4).bg(fill));
+    }
+  }
   const icon = s && projectIcon(s, ps, follow);
   if (icon) return image(icon).size(size).flex_none().rounded(size / 4);
   const text = monogram(s?.name ?? "");

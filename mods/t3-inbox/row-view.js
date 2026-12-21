@@ -39,7 +39,6 @@ export function inboxRowView(view, t, model, actions, drag) {
   };
   // A button's icon and text brighten together: a hover style reaches the text but not the svg, so it's state.
   const lit = (id, color) => (view.hot === id ? t.foreground : color);
-  // A space's mark, as t3-spaces draws it.
   const avatar = (id, name, size) => projectMark("mods/t3-inbox", sp.find((s) => s.id === id) ?? { name: name ?? "" }, size, t, ps);
   // A control's label in a row belongs to the same group as the row's card, so it too opens at once.
   const delay = detailsLive(view) ? 0 : 150;
@@ -96,7 +95,7 @@ export function inboxRowView(view, t, model, actions, drag) {
     const st = state(a), on = viewing(a);
     const fact = facts(a), { machine, branch, attention, failed } = fact;
     const linked = checkouts.get(fact, !ghost);
-    const pic = programIcon(a.program, 14, t.muted);
+    const pic = programIcon(a.program, 20, t.foreground);
     // Snooze is offered for anything not needing the person, working too, as T3's. A failed turn counts as needing them
     // here, and a mod pane has no terminal to hold the label.
     const canNap = !ghost && !a.mod && st !== "blocked", menu = canNap && view.napMenu === a.address;
@@ -108,7 +107,7 @@ export function inboxRowView(view, t, model, actions, drag) {
     const marks = machine || pic ? h_flex().gap(4).flex_none().items_center()
       .when(Boolean(machine), (el) => el.child(div().when(!ghost, (m) => m.id(`machine-${a.address}`).accessibility_label(`On ${machine}`))
         .flex_none().child(svg("mods/t3-inbox/icons/server.svg").size(14).text_color(t.dim))))
-      .when(Boolean(pic), (el) => el.child(div().flex_none().opacity(0.6).child(pic))) : null;
+      .when(Boolean(pic), (el) => el.child(pic)) : null;
     // Hovered, the corner offers Settle, but only for what's finished: a working or stuck tree stays in sight.
     const offer = over && !busy(a);
     const id = `settle-${a.address}`;
@@ -170,13 +169,13 @@ export function inboxRowView(view, t, model, actions, drag) {
     // T3's card row, 8 in, not T3's 10, so its words and icons end where the buttons' icons above do (t3-tokens「规则」R3).
     const base = v_flex().id(`${ghost ? "ghost-" : ""}card-${a.address}`).px(8).py(8).flex_none().rounded(6)
       // A working row recedes until it's hovered or in view, as T3's.
-      .when(!ghost, (el) => el.opacity(running(a) && !woke(a) && !on && !over ? 0.7 : 1).transition("opacity", MOTION));
+      .when(!ghost, (el) => el.opacity(running(a) && !woke(a) && !on && !over ? 0.9 : 1).transition("opacity", MOTION));
     return (ghost ? base : row(base, a, details).role("button").accessibility_label(title(a)).on_hover(hover(a)).when(Boolean(menuMod), context(a))
       .on_click(open(a)).on_size_change((size) => { view.cardH = size.height / zoom; }))
       .when(on, (el) => el.bg(t.selected))
       .when(!on && !ghost && !dragging && !view.sweep?.moved, (el) => el.when(menu, (m) => m.bg(t.hover)).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)))
       .child(h_flex().h(20).gap(6).items_center().text_size(12).text_color(t.dim)
-        .child(avatar(a.space, a.space_name, 16))
+        .child(avatar(a.space, a.space_name, 18))
         // Lifted, a pin keeps its glyph only while it stays among the pins.
         .when(pins.includes(a.address) && (!ghost || plan?.section === "pinned" || !plan), (el) => el.child(pin(a, ghost)))
         .child(div().flex_1().min_w(0).truncate().child(a.space_name ?? ""))
@@ -184,7 +183,7 @@ export function inboxRowView(view, t, model, actions, drag) {
       .child(h_flex().h(20).mt(4).gap(6).items_center()
         .child(div().flex_1().min_w(0).truncate().text_size(14).when(leads, (el) => el.font_medium())
           .text_color(leads || over || swept(a) ? t.foreground : t.muted).child(title(a)))
-        // Marks go on the third line when there is one, as in T3, so the title keeps its whole line.
+        // Centre the 20px logo on the 16px branch line using the gap and bottom padding.
         .when(Boolean(marks) && !branch, (el) => el.child(marks)))
       .when(Boolean(branch), (el) => el.child(h_flex().h(16).mt(2).gap(6).items_center().text_size(12).text_color(t.dim)
         .when(Boolean(linked), (m) => m.child(worktreeMark(a, linked, branch, ghost)))

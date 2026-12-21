@@ -47,19 +47,21 @@ export function inboxList(view, t, model, drag, draw, cx) {
   const { d, dragging, lifted, plan, cardH, rows, hot, aim, gap, others, placeholder, boundary, pinTo } = drag;
   const { card, slim } = draw;
   const showMore = view.open && put.length > view.limit;
-  const showRecent = work.length > 0 && out.length > 0 && !dragging;
+  // During a drag the drop targets replace the static section labels.
+  const showPinned = pinned.length > 0 && !dragging;
+  const showInput = input.length > 0 && !dragging;
+  const showRecent = out.length > 0 && !dragging;
   const zoom = Number(settings()?.zoom) || 1;
   const lit = (id, color) => view.hot === id ? t.foreground : color;
   const scoped = sp.filter((s) => scope.includes(s.id));
   const lane = (section, xs, draw, spacing) => drag.lane(section, xs, draw, spacing, fly);
-  // A shelf's header, folding it: label, then count and chevron at the far edge; the chevron is an indicator, lit with its row.
-  // As T3's: 2px in from the rows' edges, the count in normal weight.
+  const heading = (id, label, count) => h_flex().id(id).h(SHELF).mx(2).px(8).gap(8).flex_none().items_center()
+    .text_size(12).font_semibold().text_color(t.muted)
+    .child(div().flex_none().child(label))
+    .child(div().flex_1().h(1).bg(t.border))
+    .child(div().flex_none().font_normal().child(String(count)));
   const shelf = (id, label, count, open, toggle) => {
-    const header = h_flex().id(id).h(SHELF).mx(2).px(8).gap(8).flex_none().items_center()
-      .text_size(12).font_medium().text_color(t.dim)
-      .child(div().flex_1().child(label))
-      .child(div().font_normal().child(String(count)));
-    return stop(view, t, id, header.role("button").accessibility_label(`${open ? "Hide" : "Show"} ${label.toLowerCase()} agents`)
+    return stop(view, t, id, heading(id, label, count).role("button").accessibility_label(`${open ? "Hide" : "Show"} ${label.toLowerCase()} agents`)
       .on_hover((on, cx) => {
         if (on) view.overShelf = id;
         else if (view.overShelf === id) view.overShelf = null;
@@ -84,8 +86,10 @@ export function inboxList(view, t, model, drag, draw, cx) {
     const put1 = (a, kind, y) => { const h = dragging && plan && a.address === d.from ? 0 : heightOf(kind, a.address); at.set(a.address, { y, h, kind, a }); return h; };
     const mark = (key, y, h = heightOf("marker", key)) => { at.set(key, { y, h, kind: "marker" }); return h; };
     let y = LIST_TOP + (dragging ? 24 : 0);
+    if (showPinned) y += mark("m:pinned", y);
     for (const a of pinned) { if (dragging && plan?.gap === a.address) y += gapH; y += put1(a, "card", y); }
     if (dragging && (plan?.gap === "end-pinned" || plan?.gap === "head-pinned")) y += gapH;
+    if (showInput) y += mark("m:input", y);
     for (const a of input) y += put1(a, "card", y);
     if (work.length) {
       y += mark("m:working", y);
@@ -187,7 +191,10 @@ export function inboxList(view, t, model, drag, draw, cx) {
   add(div().id("inbox-top-pad").flex_none().h(LIST_TOP));
   add(boundary("pinned", "Pinned", "pinned", pinTo(others(pinned)[0]?.address)));
   add(gap("head-pinned"));
+  const caption = (key, label, count) => add(fly(`m:${key}`, "marker", heading(`${key}-header`, label, count)).mb(STACK));
+  if (showPinned) caption("pinned", "Pinned", pinned.length);
   addLane("pinned", pinned, card, CARD_GAP, add);
+  if (showInput) caption("input", "Needs input", input.length);
   addLane("input", input, card, CARD_GAP, add);
   if (work.length) {
     add(fly("m:working", "marker", shelf("working-header", "Working", work.length, view.workOpen, () => {
@@ -196,10 +203,7 @@ export function inboxList(view, t, model, drag, draw, cx) {
     }).on_mouse_move((_e, cx) => aim(null, cx))).mb(STACK));
     for (const a of busyRows) add(fly(a.address, "work", card(a)).mb(CARD_GAP), a.address);
   }
-  // Separate finished/idle cards from the foldable Working group. During a drag
-  // the Active drop target already marks this boundary.
-  if (showRecent) add(fly("m:recent", "marker", h_flex().id("recent-header").h(SHELF).px(10)
-    .items_center().text_size(12).font_medium().text_color(t.dim).child("Recent")).mb(STACK));
+  if (showRecent) caption("recent", "Recent", out.length);
   add(boundary("active", "Active", "active", { section: "active" }));
   if (dragging && others(out).length === 0 && !(out.length > 0 && !plan)) {
     add(plan?.gap === "head-active" ? gap("head-active") : placeholder("active", "Active"));

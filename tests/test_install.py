@@ -163,6 +163,15 @@ class Installation(unittest.TestCase):
         self.assertEqual((dest / "main.js").read_text(), "old main")
         self.assertFalse((self.home / BACKUPS).exists())
 
+    def test_inbox_uses_the_sidebar_mark_helpers(self):
+        # Herdr isolates mods: their local copies must stay in sync.
+        for name in ("colors.js", "marks.js"):
+            with self.subTest(name=name):
+                self.assertEqual(
+                    (ROOT / INBOX / name).read_bytes(),
+                    (ROOT / "mods/project-spaces" / name).read_bytes(),
+                )
+
     def test_portable_layout_and_pins(self):
         pins = json.loads((ROOT / "upstream.json").read_text())
         self.assertEqual(set(pins), set(MODS))
