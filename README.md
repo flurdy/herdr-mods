@@ -12,7 +12,11 @@ Start Herdr once to populate `~/.config/herdr-app` (or set `HERDR_APP_HOME` to i
 
 `make apply-plan` prints the read-only `apply-plan/v1` preview. `make apply` links only missing mods and the layout, without switching layouts, editing keys or touching session data. The workspace can bind execution to the preview with `EXPECT_PLAN_SHA256`. `make verify-apply` checks the runtime files. Select **inbox-trial** in Herdr to use it. Restart Herdr if linked edits are not picked up.
 
-The installer never takes over a different file, directory or symlink. A matching standalone copy is accepted **but remains a copy**: later source changes will report a conflict, not silently update it. Comparison ignores generated types, test helpers and the original layout's one-time local bookmark seed. Back up and review conflicts separately. Editing a linked file can edit this checkout.
+`make apply` never takes over a different file, directory or symlink. A matching standalone copy is accepted **but remains a copy**: later source changes report a conflict until it is refreshed. Comparison ignores generated types, test helpers and the original layout's one-time local bookmark seed. Editing a linked file can edit this checkout.
+
+## Updating standalone copies
+
+`make update-plan` lists the files that differ in standalone mod copies and writes nothing. `make update` makes those copies match this checkout: it adds, replaces and removes runtime files, and first saves every replaced or removed file under `.herdr-mods-backup/<UTC time>/` in the Herdr home. Herdr reloads the mods as the files land; check `herdr-app status` afterwards. Linked mods, missing mods, generated files, the layout and keys are left alone. A layout that differs stays a manual review. To undo, copy the files back from the backup folder.
 
 [keys.json](keys.json) is an optional **fragment**, not a replacement for personal keys. Its two `layout:inbox-trial` bindings are Ctrl+Shift+S (settle/restore) and Ctrl+Shift+I (focus the first alert). Review conflicts before merging.
 

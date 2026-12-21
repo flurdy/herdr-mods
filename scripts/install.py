@@ -1,4 +1,4 @@
-"""Plan and install only missing Herdr links. Never replace existing copies."""
+"""Link missing Herdr mods and refresh standalone mod copies, keeping backups."""
 
 import hashlib
 import json
@@ -7,12 +7,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MODS = ("project-spaces", "t3-inbox", "huntaway-inbox")
 LAYOUT = Path("layouts/inbox-trial.json")
 GENERATED = {"gpui-kit.d.ts", "herdr.d.ts", "jsconfig.json"}
+BACKUPS = ".herdr-mods-backup"
 
 
 def matching_layout(path):
@@ -50,7 +52,7 @@ def runtime_files(directory):
     return files
 
 
-def plan(home):
+def app_folders(home):
     if not home.is_absolute() or home == Path("/") or home.resolve() != home:
         raise ValueError("HERDR_APP_HOME must be an absolute canonical directory")
     folders = [home / "mods", home / "layouts"]
@@ -59,6 +61,11 @@ def plan(home):
             raise ValueError(
                 f"Expected a real directory at {folder}; start Herdr first"
             )
+    return folders
+
+
+def plan(home):
+    folders = app_folders(home)
     operations = []
     paths = [Path("mods") / name for name in MODS] + [LAYOUT]
     for relative in paths:
@@ -80,6 +87,7 @@ def plan(home):
             continue
         raise ValueError(
             f"Refusing to overwrite a different file, directory or link: {dest}"
+            " (preview a refresh of standalone mod copies with make update-plan)"
         )
     return {
         "schemaVersion": "apply-plan/v1",
@@ -88,6 +96,65 @@ def plan(home):
         "operations": operations,
         "unchanged": len(paths) - len(operations),
     }
+
+
+def stale(home):
+    """What differs in standalone mod copies. Linked and missing mods belong to apply."""
+    changes = []
+    for name in MODS:
+        relative = Path("mods") / name
+        source, dest = ROOT / relative, home / relative
+        if dest.is_symlink():
+            if os.readlink(dest) != str(source):
+                raise ValueError(f"Refusing to update through a foreign link: {dest}")
+            continue
+        if not dest.exists():
+            continue
+        if not dest.is_dir():
+            raise ValueError(f"Not a mod directory: {dest}")
+        new, old = runtime_files(source), runtime_files(dest)
+        # The entry module goes last, so Herdr reloads it against its new imports.
+        for path in sorted(
+            new.keys() | old.keys(), key=lambda p: (p.name == "main.js", p)
+        ):
+            if new.get(path) != old.get(path):
+                action = (
+                    "add" if path not in old else "replace" if path in new else "remove"
+                )
+                changes.append((action, relative / path))
+    return changes
+
+
+def update(home, write):
+    app_folders(home)
+    changes = stale(home)
+    if not changes:
+        print("Standalone mod copies are up to date; nothing changed.")
+        return
+    for action, path in changes:
+        print(f"{action} {path}")
+    if not write:
+        print(f"{len(changes)} file(s) would change. Apply with make update.")
+        return
+    backup = home / BACKUPS / time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    backup.mkdir(parents=True)
+    for action, path in changes:
+        if action != "add":
+            (backup / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(home / path, backup / path)
+    for action, path in changes:
+        dest = home / path
+        if action == "remove":
+            dest.unlink()
+            continue
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        # Herdr ignores hidden files, so it only reloads on the finished rename.
+        partial = dest.with_name(f".{dest.name}.new")
+        shutil.copyfile(ROOT / path, partial)
+        os.replace(partial, dest)
+    if stale(home):
+        raise ValueError(f"Update did not settle; previous files are in {backup}")
+    print(f"Updated {len(changes)} file(s). Previous versions: {backup}")
 
 
 def check():
@@ -114,6 +181,9 @@ def main(action):
         check()
         return
     home = Path(os.environ.get("HERDR_APP_HOME", Path.home() / ".config/herdr-app"))
+    if action in ("update-plan", "update"):
+        update(home, write=action == "update")
+        return
     document = plan(home)
     data = (json.dumps(document, sort_keys=True) + "\n").encode()
     if action == "apply-plan":

@@ -10,6 +10,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MODS = ("project-spaces", "t3-inbox", "huntaway-inbox")
 LAYOUT = Path("layouts/inbox-trial.json")
+BACKUPS = ".herdr-mods-backup"
+INBOX = Path("mods/t3-inbox")
 
 
 class Installation(unittest.TestCase):
@@ -97,6 +99,69 @@ class Installation(unittest.TestCase):
         mods.symlink_to(self.home / "layouts")
         self.make("apply", success=False)
         self.assertFalse(any((self.home / "layouts").iterdir()))
+
+    def stale_copy(self):
+        dest = self.home / INBOX
+        shutil.copytree(ROOT / INBOX, dest)
+        (dest / "gpui-kit.d.ts").write_text("generated")
+        (dest / "main.js").write_text("old main")
+        (dest / "icons/pin.svg").write_text("old pin")
+        (dest / "retired.js").write_text("retired")
+        (dest / "mod.json").unlink()
+        return dest
+
+    def test_update_previews_then_refreshes_a_stale_copy_with_backup(self):
+        dest = self.stale_copy()
+        preview = self.make("update-plan").decode()
+        for line in ("replace main.js", "replace icons/pin.svg", "add mod.json"):
+            self.assertIn(f"{line.split()[0]} {INBOX}/{line.split()[1]}", preview)
+        self.assertIn(f"remove {INBOX}/retired.js", preview)
+        self.assertEqual((dest / "main.js").read_text(), "old main")
+        self.assertFalse((self.home / BACKUPS).exists())
+
+        self.make("update")
+        for name in ("main.js", "icons/pin.svg", "mod.json"):
+            self.assertEqual(
+                (dest / name).read_bytes(), (ROOT / INBOX / name).read_bytes()
+            )
+        self.assertFalse((dest / "retired.js").exists())
+        self.assertEqual((dest / "gpui-kit.d.ts").read_text(), "generated")
+        (backup,) = (self.home / BACKUPS).iterdir()
+        saved = {
+            str(path.relative_to(backup / INBOX)): path.read_text()
+            for path in backup.rglob("*")
+            if path.is_file()
+        }
+        self.assertEqual(
+            saved,
+            {
+                "main.js": "old main",
+                "icons/pin.svg": "old pin",
+                "retired.js": "retired",
+            },
+        )
+        self.assertEqual(json.loads(self.make("apply-plan"))["unchanged"], 1)
+        self.assertIn("up to date", self.make("update").decode())
+        self.assertEqual(len(list((self.home / BACKUPS).iterdir())), 1)
+
+    def test_update_leaves_links_missing_mods_and_the_layout_alone(self):
+        (self.home / INBOX).symlink_to(ROOT / INBOX)
+        (self.home / LAYOUT).write_text("{}")
+        self.assertIn("up to date", self.make("update").decode())
+        self.assertEqual((self.home / LAYOUT).read_text(), "{}")
+        self.assertEqual([p.name for p in (self.home / "mods").iterdir()], ["t3-inbox"])
+        self.assertFalse((self.home / BACKUPS).exists())
+
+    def test_update_refuses_foreign_and_nested_links_before_writing(self):
+        dest = self.stale_copy()
+        (dest / "linked.js").symlink_to(self.home / "keys.json")
+        self.make("update", success=False)
+        self.assertEqual((dest / "main.js").read_text(), "old main")
+        (self.home / "mods/huntaway-inbox").symlink_to(self.home / "layouts")
+        (dest / "linked.js").unlink()
+        self.make("update", success=False)
+        self.assertEqual((dest / "main.js").read_text(), "old main")
+        self.assertFalse((self.home / BACKUPS).exists())
 
     def test_portable_layout_and_pins(self):
         pins = json.loads((ROOT / "upstream.json").read_text())
