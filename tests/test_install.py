@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MODS = ("project-spaces", "t3-inbox", "huntaway-inbox")
+MODS = ("project-spaces", "t3-inbox", "huntaway-inbox", "workspace-changes")
 LAYOUT = Path("layouts/inbox-trial.json")
 BACKUPS = ".herdr-mods-backup"
 INBOX = Path("mods/t3-inbox")
@@ -46,7 +46,7 @@ class Installation(unittest.TestCase):
         plan = json.loads(raw)
         self.assertEqual(plan["schemaVersion"], "apply-plan/v1")
         self.assertEqual(plan["installer"], "herdr-mods")
-        self.assertEqual(len(plan["operations"]), 4)
+        self.assertEqual(len(plan["operations"]), 5)
         self.assertFalse(any((self.home / "mods").iterdir()))
         digest = hashlib.sha256(raw).hexdigest()
         self.make("apply", f"EXPECT_PLAN_SHA256={digest}")
@@ -76,6 +76,68 @@ class Installation(unittest.TestCase):
         dest.write_text(json.dumps(layout))
         self.make("apply", success=False)
         self.assertEqual(json.loads(dest.read_text()), layout)
+        self.assertFalse(any((self.home / "mods").iterdir()))
+
+    def test_workspace_changes_is_opt_in_for_existing_layout_copies(self):
+        dest = self.home / LAYOUT
+        current = (
+            (ROOT / LAYOUT)
+            .read_text()
+            .replace('"name": "main"', '"name": "main-spaces"', 1)
+        )
+        current = current.replace(
+            '"part": "spaces"',
+            '"part": "spaces", "initialProject": {"dir": "/example"}',
+        )
+        old = current.replace('"mod": "workspace-changes"', '"mod": "changes"')
+        dest.write_text(old)
+        self.assertIn(b"workspace-changes", self.make("changes-plan"))
+        self.assertFalse((self.home / BACKUPS).exists())
+        self.assertFalse(any((self.home / "mods").iterdir()))
+        self.make("apply")
+        self.assertEqual(dest.read_text(), old)
+        self.make("enable-changes")
+        self.assertEqual(json.loads(dest.read_text()), json.loads(current))
+        (backup,) = (self.home / BACKUPS).iterdir()
+        self.assertEqual((backup / LAYOUT).read_text(), old)
+        self.make("verify-apply")
+        self.make("enable-changes")
+        self.assertEqual(len(list((self.home / BACKUPS).iterdir())), 1)
+
+    def test_changes_upgrade_installs_only_the_missing_standalone_mod(self):
+        dest = self.home / LAYOUT
+        old = (
+            (ROOT / LAYOUT)
+            .read_text()
+            .replace('"mod": "workspace-changes"', '"mod": "changes"')
+        )
+        dest.write_text(old)
+        for name in MODS[:-1]:
+            shutil.copytree(ROOT / "mods" / name, self.home / "mods" / name)
+        keys = (self.home / "keys.json").read_bytes()
+        self.make("enable-changes")
+        mod = self.home / "mods/workspace-changes"
+        self.assertFalse(mod.is_symlink())
+        self.assertTrue((mod / "workspace_git.py").is_file())
+        self.assertEqual((self.home / "keys.json").read_bytes(), keys)
+        self.assertEqual(
+            json.loads(dest.read_text()), json.loads((ROOT / LAYOUT).read_text())
+        )
+        self.assertIn(b"Workspace Changes", self.make("verify-apply"))
+        self.assertEqual(json.loads(self.make("apply-plan"))["operations"], [])
+
+    def test_changes_rejects_unknown_layout_and_redirected_backups(self):
+        dest = self.home / LAYOUT
+        dest.write_text("{}")
+        self.make("enable-changes", success=False)
+        self.assertEqual(dest.read_text(), "{}")
+        dest.write_text(
+            (ROOT / LAYOUT)
+            .read_text()
+            .replace('"mod": "workspace-changes"', '"mod": "changes"')
+        )
+        (self.home / BACKUPS).symlink_to(self.home / "layouts")
+        self.make("enable-changes", success=False)
         self.assertFalse(any((self.home / "mods").iterdir()))
 
     def test_foreign_and_broken_links_are_conflicts(self):
@@ -174,9 +236,10 @@ class Installation(unittest.TestCase):
 
     def test_portable_layout_and_pins(self):
         pins = json.loads((ROOT / "upstream.json").read_text())
-        self.assertEqual(set(pins), set(MODS))
-        for name, pin in pins.items():
+        self.assertEqual(set(pins), set(MODS) - {"workspace-changes"})
+        for pin in pins.values():
             self.assertRegex(pin["commit"], r"^[a-f0-9]{40}$")
+        for name in MODS:
             self.assertEqual(
                 json.loads((ROOT / "mods" / name / "mod.json").read_text())["place"],
                 "none",

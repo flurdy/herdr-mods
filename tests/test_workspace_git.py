@@ -1,0 +1,201 @@
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+READER = ROOT / "mods/workspace-changes/workspace_git.py"
+
+
+class WorkspaceGit(unittest.TestCase):
+    def setUp(self):
+        scratch = ROOT / ".artifacts"
+        scratch.mkdir(exist_ok=True)
+        tmp = tempfile.TemporaryDirectory(dir=scratch)
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name).resolve()
+        self.env = {
+            "HOME": tmp.name,
+            "PATH": os.environ["PATH"],
+            "GIT_CONFIG_NOSYSTEM": "1",
+        }
+        self.root = self.repo("desk")
+        self.api = self.repo("api")
+        self.web = self.repo("web")
+        self.links = self.root / "repos"
+        self.links.mkdir()
+        for repo in (self.api, self.web):
+            (self.links / repo.name).symlink_to("../../" + repo.name)
+        self.manifest("api", "web")
+
+    def git(self, cwd, *args):
+        return subprocess.check_output(["git", *args], cwd=cwd, env=self.env, timeout=5)
+
+    def repo(self, name):
+        path = self.home / name
+        path.mkdir()
+        self.git(path, "init", "-q", "-b", "main")
+        self.git(path, "config", "user.name", "Example")
+        self.git(path, "config", "user.email", "test@example.invalid")
+        (path / "README.md").write_text(name + "\n")
+        self.git(path, "add", "README.md")
+        self.git(path, "commit", "-qm", "base")
+        return path
+
+    def manifest(self, *names):
+        entries = [
+            {"name": name, "role": "service", "path": f"repos/{name}"} for name in names
+        ]
+        (self.root / "workspace.json").write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "name": "Desk",
+                    "repositories": entries,
+                    "infrastructure": [],
+                }
+            )
+        )
+
+    def read(self, action, **kwargs):
+        raw = subprocess.check_output(
+            [sys.executable, "-IB", READER, action, json.dumps(kwargs)],
+            env=self.env,
+            timeout=8,
+        )
+        return json.loads(raw)
+
+    def discover(self, **options):
+        return self.read(
+            "discover", folder=str(self.root), cwd=str(self.web), **options
+        )
+
+    def test_workspace_does_not_follow_focus_or_count_aliases(self):
+        (self.links / "alias").symlink_to("../../api")
+        self.manifest("api", "alias", "web", "missing")
+        listing = self.discover()
+        self.assertTrue(listing["workspace"])
+        rows = listing["repos"]
+        self.assertEqual(
+            [r["name"] for r in rows], ["workspace", "api", "alias", "web", "missing"]
+        )
+        self.assertEqual(
+            [r["root"] for r in rows if "root" in r],
+            list(map(str, [self.root, self.api, self.web])),
+        )
+        self.assertIn("alias", rows[2]["error"].lower())
+        self.assertIn("error", rows[4])
+        self.assertEqual(self.discover(focused=True)["repos"][0]["root"], str(self.web))
+        self.assertFalse(
+            self.read("discover", folder=str(self.api), cwd=str(self.web))["workspace"]
+        )
+        self.manifest("../other")
+        self.assertIn("error", self.discover())
+
+    def test_same_filename_two_repos_and_mixed_changes(self):
+        _, a, b = self.discover()["repos"]
+        (self.api / "README.md").write_text("staged\n")
+        self.git(self.api, "add", "README.md")
+        (self.api / "README.md").write_text("unstaged\n")
+        (self.web / "README.md").write_text("different\n")
+        odd = ":(glob)*\n name.txt"
+        (self.web / odd).write_text("fresh\n")
+        before = (self.api / ".git/index").read_bytes()
+        status = self.read("status", repo=a)
+        self.assertEqual(status["count"], 1)
+        self.assertEqual([f["group"] for f in status["files"]], ["Staged", "Unstaged"])
+        self.assertIsNone(status["ahead"])
+        for repo, group, path, change in [
+            (a, "Staged", "README.md", "+staged"),
+            (a, "Unstaged", "README.md", "+unstaged"),
+            (b, "Unstaged", "README.md", "+different"),
+            (b, "Untracked", odd, "+fresh"),
+        ]:
+            result = self.read("diff", repo=repo, path=path, group=group)
+            self.assertIn(change, result["lines"])
+        self.assertEqual((self.api / ".git/index").read_bytes(), before)
+        self.assertEqual(self.read("status", repo=a), status)
+
+    def test_clean_ahead_and_alternate_checkout(self):
+        a = self.discover()["repos"][1]
+        self.git(self.api, "branch", "baseline")
+        self.git(self.api, "branch", "--set-upstream-to=baseline")
+        (self.api / "README.md").write_text("committed\n")
+        self.git(self.api, "commit", "-qm", "change", "--", "README.md")
+        alt = self.home / "another tree"
+        self.git(self.api, "worktree", "add", "-q", "--detach", str(alt))
+        status = self.read("status", repo=a)
+        self.assertEqual(
+            (status["ahead"], status["behind"], status["count"]), (1, 0, 0)
+        )
+        files = self.read("ahead", repo=a)["files"]
+        self.assertEqual(files, [{"group": "Ahead", "path": "README.md", "mark": "M"}])
+        self.assertIn(
+            "+committed",
+            self.read("diff", repo=a, group="Ahead", path="README.md")["lines"],
+        )
+        rows = self.read("worktrees", repo=a)["repos"]
+        alternate = next(r for r in rows if r["root"] == str(alt))
+        self.assertEqual(self.read("status", repo=alternate)["branch"], "detached")
+        self.git(self.api, "branch", "-D", "baseline")
+        self.assertIsNone(self.read("status", repo=a)["ahead"])
+
+    def test_literal_paths_conflicts_and_unborn_head(self):
+        a = self.discover()["repos"][1]
+        name = ":(glob)*"
+        (self.api / name).write_text("literal\n")
+        (self.api / "README.md").write_text("not in this diff\n")
+        self.git(self.api, "--literal-pathspecs", "add", "--", name, "README.md")
+        lines = self.read("diff", repo=a, path=name, group="Staged")["lines"]
+        self.assertIn("+literal", lines)
+        self.assertNotIn("+not in this diff", lines)
+        self.git(self.api, "commit", "-qm", "one")
+        self.git(self.api, "switch", "-qc", "other", "HEAD~1")
+        (self.api / "README.md").write_text("second version\n")
+        self.git(self.api, "commit", "-qm", "two", "--", "README.md")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.git(self.api, "merge", "main")
+        status = self.read("status", repo=a)
+        self.assertEqual(status["conflicts"], 1)
+        self.assertIn("Conflict", [f["group"] for f in status["files"]])
+        self.assertIn(
+            "lines", self.read("diff", repo=a, group="Conflict", path="README.md")
+        )
+        self.git(self.web, "switch", "-q", "--orphan", "fresh")
+        (self.web / "new").write_text("initial\n")
+        self.git(self.web, "add", "new")
+        b = self.discover()["repos"][2]
+        self.assertIn("unborn", self.read("status", repo=b)["branch"])
+        self.assertIn(
+            "+initial", self.read("diff", repo=b, group="Staged", path="new")["lines"]
+        )
+
+    def test_no_redirects_or_unsafe_previews(self):
+        a = self.discover()["repos"][1]
+        (self.api / "outside").symlink_to(self.web)
+        (self.api / "link").symlink_to(self.web / "README.md")
+        for path in (
+            "outside/README.md",
+            "link",
+            "../web/README.md",
+            ".git/config",
+            "README.md",
+        ):
+            with self.subTest(path=path):
+                self.assertIn(
+                    "error", self.read("diff", repo=a, path=path, group="Untracked")
+                )
+        (self.api / "binary").write_bytes(b"a\0b")
+        self.assertIn(
+            "Binary",
+            self.read("diff", repo=a, path="binary", group="Untracked")["error"],
+        )
+        (self.links / "api").unlink()
+        (self.links / "api").symlink_to("../../web")
+        self.assertIn("error", self.read("status", repo=a))
+        self.assertIn(
+            "error", self.read("diff", repo=a, path="README.md", group="Unstaged")
+        )

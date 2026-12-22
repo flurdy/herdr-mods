@@ -1,0 +1,155 @@
+import { View, div, svg } from 'gpui-kit';
+import { h_flex, v_flex, v_virtual_list, Scrollbar } from 'gpui-base';
+import { appHome, checking, exec, focused, layout, settings, spaces, theme, window } from 'herdr';
+import { Panel, scope, sections } from './model.js';
+
+function current() {
+  if (checking()) return null;
+  return scope(layout(), window()?.visible, spaces().find(s => s.active), focused());
+}
+
+async function read(job) {
+  const budget = job.deadline - Date.now();
+  if (budget <= 0) return {error:'Refresh timed out'};
+  const script = `${appHome()}/mods/workspace-changes/workspace_git.py`;
+  try {
+    const result = await exec('python3', ['-IB', script, job.action, JSON.stringify(job.args), String(budget)],
+      {timeout: Math.min(8000, budget + 1000)});
+    if (!result.code) return JSON.parse(result.stdout);
+  } catch { /* Do not display command arguments or subprocess output. */ }
+  return {error:'Reader unavailable · check Python 3.10+ and Git'};
+}
+
+const label = text => text.replace(/[\u0000-\u001f\u007f]/g, '�');
+const note = (text, color) => div().flex_none().px(10).py(6).text_size(12).text_color(color).child(text);
+const chevron = (open, t) => svg(`mods/workspace-chrome/chevron-${open ? 'down' : 'right'}.svg`)
+  .size(11).flex_none().text_color(t.dim);
+
+function detail(t, preview) {
+  const {repo, file, serial, lines = []} = preview;
+  const id = `patch-${serial}`;
+  const title = `${repo.name} · ${file.group} / ${label(file.path)}`;
+  const width = lines.reduce((max, line) => Math.max(max, line.replace(/\t/g,'    ').length * 8 + 28), 280);
+  const message = preview.loading ? 'Loading…' : preview.error || (!lines.length ? 'No text changes' : '');
+  return v_flex().flex_1().min_h(0).border_t(1).border_color(t.border)
+    .child(h_flex().h(32).flex_none().px(10).gap(6).items_center()
+      .child(div().flex_1().min_w(0).truncate().tooltip(title).font_medium().text_size(12).child(title))
+      .when(preview.limited, el => el.child(div().text_size(11).text_color(t.blocked).child('Truncated')))
+      .child(div().id('close-patch').px(6).cursor_pointer().accessibility_label('Close preview')
+        .on_click((_,cx) => { preview.close(); cx.notify(); }).child('×')))
+    .when(Boolean(message), el => el.child(note(message, preview.error ? t.ansi1 : t.dim)))
+    .when(lines.length > 0, el => el.child(div().relative().flex_1().min_h(0)
+      .font_family(settings().font_family ?? 'JetBrains Mono').text_size(12)
+      .child(div().id(`${id}-x`).size_full().overflow_x_scrollbar()
+        .child(div().w_full().min_w(width).h_full().child(v_virtual_list(id, lines.length, 20, i => String(i),
+          range => lines.slice(range.start, range.end).map(line => {
+            const color = line.startsWith('+') ? t.ansi2 : line.startsWith('-') ? t.ansi1 : t.muted;
+            return div().h(20).px(10).whitespace_nowrap().text_color(color)
+              .when(line.startsWith('@@'), row => row.bg(t.raised)).child(line.replace(/\t/g,'    ') || ' ');
+          })).size_full())))
+      .child(Scrollbar.vertical(id).viewport_from_layout().absolute().inset_0())));
+}
+
+export default class WorkspaceChanges extends View {
+  init(_props, cx) {
+    this.panel = new Panel();
+    // Herdr keeps hidden copies alive. Drop queued requests even if the last
+    // visible render was for this Space and a later visit has the same ID.
+    if (!checking()) cx.timer.every(500, () => {
+      if (this.panel.visit && !current()) this.panel.sync(null);
+    });
+  }
+
+  pump(cx) {
+    const p = this.panel;
+    for (let job = p.next(); job; job = p.next()) {
+      cx.spawn(async cx => {
+        p.sync(current());
+        const result = p.visit === job.visit ? await read(job) : null;
+        p.sync(current());
+        p.finish(job, result);
+        this.pump(cx);
+        cx.notify();
+      });
+    }
+  }
+
+  render(cx) {
+    const t = theme(), p = this.panel;
+    p.sync(current());
+    this.pump(cx);
+    const button = (key, text, selected, click) => h_flex().id(key).h(26).px(8).rounded(6).items_center()
+      .role('button').accessibility_label(text).cursor_pointer().hover(s => s.bg(t.hover))
+      .when(selected, el => el.bg(t.selected)).text_size(12).text_color(selected ? t.foreground : t.muted)
+      .on_click((_,cx) => { click(); cx.notify(); }).child(text);
+    const mode = focused => { p.focused = focused; p.sync(current(), true); };
+    const isFocus = p.focused || p.visit?.workspace === false;
+    const header = h_flex().h(40).px(8).flex_none().gap(2).items_center().border_b(1).border_color(t.border)
+      .child(button('workspace', 'Workspace', !isFocus, () => mode(false)))
+      .child(button('focused', 'Focused', isFocus, () => mode(true)))
+      .child(div().flex_1())
+      .child(button('refresh', p.active ? 'Reading…' : 'Refresh', false, () => p.sync(current(), true)));
+    const list = v_flex().id('checkouts').absolute().inset_0().overflow_y_scroll().p(6);
+    const fold = (key, title, open, click) => h_flex().id(key).flex_none().h(32).px(6).gap(7).items_center()
+      .rounded(6).role('button').accessibility_label(title).cursor_pointer().hover(s => s.bg(t.hover))
+      .on_click((_,cx) => { click(); cx.notify(); }).child(chevron(open,t))
+      .child(div().flex_1().min_w(0).truncate().font_medium().child(title));
+    const addRepo = r => {
+      if (r.error || r.loading) {
+        list.child(note(`${label(r.name)} · ${r.error || 'Reading…'}`, r.error ? t.ansi1 : t.dim));
+        return;
+      }
+      const key = `repo-${r.root}`;
+      const tracking = r.ahead == null ? (r.upstream ? 'upstream ?' : 'no upstream')
+        : [r.ahead && `↑${r.ahead}`, r.behind && `↓${r.behind}`].filter(Boolean).join(' ');
+      list.child(fold(key, label(r.name), r.open, () => p.toggle(r))
+        .tooltip(`${r.root}\n${r.branch} · ${r.upstream || 'no upstream'} · local refs`)
+        .child(div().min_w(0).max_w(86).truncate().text_size(11).text_color(t.dim).child(label(r.branch)))
+        .when(r.count > 0, el => el.child(div().flex_none().text_color(r.conflicts ? t.ansi1 : t.blocked)
+          .child(`${r.conflicts ? '! ' : ''}${r.count} ${r.count === 1 ? 'file' : 'files'}`)))
+        .when(Boolean(tracking), el => el.child(div().flex_none().text_size(11.5)
+          .text_color(r.ahead ? t.ansi2 : t.muted).child(tracking))));
+      if (!r.open) return;
+      if (!r.count) list.child(note('Clean working tree', t.dim));
+      const files = [...r.files, ...(r.committed?.files ?? [])];
+      for (const group of ['Conflict','Staged','Unstaged','Untracked','Ahead']) {
+        const items = files.filter(f => f.group === group);
+        if (!items.length) continue;
+        list.child(div().flex_none().pl(24).py(4).text_size(11).font_semibold().text_color(t.muted)
+          .child(group === 'Ahead' ? 'Ahead · since common ancestor' : group));
+        for (const file of items) {
+          const active = p.preview?.repo === r && p.preview.file === file;
+          list.child(h_flex().id(JSON.stringify([key,group,file.path])).h(26).flex_none().items_center().pl(26).pr(6).gap(6)
+            .rounded(5).cursor_pointer().hover(s => s.bg(t.hover)).when(active, el => el.bg(t.selected))
+            .on_click((_,cx) => { p.pick(r,file); cx.notify(); })
+            .child(div().w(14).flex_none().text_size(11).text_color('D!'.includes(file.mark) ? t.ansi1 : 'A?'.includes(file.mark) ? t.ansi2 : t.blocked).child(file.mark))
+            .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().text_size(12).tooltip(label(file.path)).child(label(file.path))));
+        }
+      }
+      if (r.committed?.loading) list.child(note('Reading ahead changes…',t.dim));
+      if (r.committed?.error) list.child(note(r.committed.error,t.ansi1));
+      if (r.committed?.files?.length === 0) list.child(note('Ahead · no net file changes',t.dim));
+      if (r.limited || r.committed?.limited) list.child(note('File list truncated',t.blocked));
+    };
+    const {visible,clean} = sections(p.repos);
+    if (p.message) list.child(note(p.message, t.muted));
+    else if (!p.repos.length && p.active) list.child(note('Reading checkouts…', t.dim));
+    visible.forEach(addRepo);
+    if (clean.length) {
+      list.child(fold('clean', `Clean · in sync (${clean.length})`, p.showClean, () => { p.showClean = !p.showClean; }));
+      if (p.showClean) clean.forEach(addRepo);
+    }
+    if (p.repos.some(r => r.common) && !p.repos.some(r => r.loading)) {
+      list.child(fold('trees', 'Other worktrees', p.showTrees, () => p.toggleTrees()));
+      if (p.showTrees) {
+        p.trees.forEach(addRepo);
+        if (!p.trees.length) list.child(note(p.active ? 'Reading…' : 'No other worktrees', t.dim));
+      }
+    }
+    return v_flex().id('workspace-changes').size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
+      .child(header)
+      .child(div().flex_1().min_h(0).relative().child(list).child(Scrollbar.vertical('checkouts').absolute().inset_0()))
+      .when(Boolean(p.preview), el => el.child(detail(t, {...p.preview,close:() => p.pick(null)})))
+      .child(div().flex_none().px(12).py(6).text_size(11).text_color(t.dim).child('Read only  ·  ↑ ↓ cached upstream'));
+  }
+}

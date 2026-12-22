@@ -1,0 +1,140 @@
+// A Space's launch directory is stable even when its terminals cd into sibling checkouts.
+function node(tree, id) {
+  if (!tree || tree.hidden) return null;
+  if (tree.id === id) return tree;
+  for (const child of tree.children ?? []) {
+    const found = node(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+export function scope(layout, visible, space, focus) {
+  if (!visible || !space || node(node(layout, 'panel'), 'panel-body')?.active !== 'changes') return null;
+  const remote = Boolean(space.machine || focus?.terminal?.includes('/'));
+  const folder = space.folder || '';
+  return { key: JSON.stringify([space.id, space.machine, folder, remote]), remote, folder, cwd: focus?.cwd || folder };
+}
+
+function rank(row) {
+  if (row.conflicts) return 0;
+  if (row.count) return 1;
+  if (row.error || row.loading) return 2;
+  if (row.ahead || row.behind) return 3;
+  return row.ahead == null ? 4 : 5;
+}
+
+export function sections(rows) {
+  const sorted = [...rows].sort((a,b) => rank(a) - rank(b));
+  return { visible: sorted.filter(r => rank(r) !== 5), clean: sorted.filter(r => rank(r) === 5) };
+}
+
+const identity = ({path, root, common}) => ({path, root, common});
+
+export class Panel {
+  constructor() {
+    this.active = 0;
+    this.focused = false;
+    this.visit = null;
+    this.queue = [];
+    this.repos = [];
+    this.trees = [];
+    this.serial = 0;
+  }
+
+  sync(context, force = false) {
+    const old = this.visit;
+    if (old?.key !== context?.key) this.focused = false;
+    const follow = this.focused || old?.workspace === false;
+    if (!force && old?.key === context?.key && (!follow || old?.cwd === context?.cwd)) return;
+    this.queue = [];
+    this.repos = [];
+    this.trees = [];
+    this.preview = null;
+    this.showClean = this.showTrees = this.scanned = false;
+    this.message = '';
+    this.visit = context && {...context};
+    if (!context) return;
+    if (context.remote) {
+      this.message = 'Changes is local only · remote Space';
+      return;
+    }
+    const {folder, cwd} = context;
+    const deadline = Date.now() + 10000;
+    this.add('discover', {folder, cwd, focused:this.focused}, result => {
+      this.visit.workspace = result.workspace;
+      if (result.error) { this.message = result.error; return; }
+      this.repos = result.repos;
+      for (const repo of this.repos) this.inspect(repo, deadline);
+    }, deadline);
+  }
+
+  // Outstanding reads keep their slots across Space switches. Only the exact
+  // visit that requested a result may consume it or enqueue dependent reads.
+  add(action, args, apply, deadline = Date.now() + 10000) {
+    this.queue.push({ action, args, apply, deadline, visit:this.visit });
+  }
+
+  next() {
+    if (this.active >= 2 || !this.queue.length) return;
+    this.active++;
+    return this.queue.shift();
+  }
+
+  finish(job, result) {
+    this.active--;
+    if (this.visit === job.visit) job.apply(result);
+  }
+
+  inspect(repo, deadline) {
+    if (repo.error) return;
+    repo.loading = true;
+    this.add('status', {repo:identity(repo)}, result => {
+      Object.assign(repo, result, {loading:false});
+    }, deadline);
+  }
+
+  toggle(repo) {
+    repo.open = !repo.open;
+    if (!repo.open && this.preview?.repo === repo) this.pick(null);
+    if (!repo.open || !repo.ahead || repo.committed) return;
+    repo.committed = {loading:true};
+    this.add('ahead', {repo:identity(repo)}, result => { repo.committed = result; });
+  }
+
+  toggleTrees() {
+    this.showTrees = !this.showTrees;
+    if (!this.showTrees && this.trees.includes(this.preview?.repo)) this.pick(null);
+    if (this.scanned) return;
+    this.scanned = true;
+    const seen = new Set(this.repos.map(r => r.root)), common = new Set();
+    const deadline = Date.now() + 10000;
+    for (const repo of this.repos) {
+      if (!repo.common || common.has(repo.common)) continue;
+      common.add(repo.common);
+      this.add('worktrees', {repo:identity(repo)}, result => {
+        if (result.error) this.trees.push({name:repo.name,error:result.error});
+        for (const tree of result.repos ?? []) {
+          if (tree.root && seen.has(tree.root)) continue;
+          seen.add(tree.root);
+          tree.name = `${repo.name} / ${tree.name}`;
+          this.trees.push(tree);
+          this.inspect(tree, deadline);
+        }
+      }, deadline);
+    }
+  }
+
+  pick(repo, file) {
+    this.queue = this.queue.filter(job => job.action !== 'diff');
+    if (!repo || (this.preview?.repo === repo && this.preview.file === file)) {
+      this.preview = null;
+      return;
+    }
+    const selected = {repo, file, serial:++this.serial, loading:true};
+    this.preview = selected;
+    this.add('diff', {repo:identity(repo), group:file.group, path:file.path}, result => {
+      if (this.preview === selected) Object.assign(selected, result, {loading:false});
+    });
+  }
+}

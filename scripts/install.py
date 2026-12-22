@@ -1,5 +1,6 @@
 """Link missing Herdr mods and refresh standalone mod copies, keeping backups."""
 
+import copy
 import hashlib
 import json
 import os
@@ -11,28 +12,45 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MODS = ("project-spaces", "t3-inbox", "huntaway-inbox")
+MODS = ("project-spaces", "t3-inbox", "huntaway-inbox", "workspace-changes")
 LAYOUT = Path("layouts/inbox-trial.json")
 GENERATED = {"gpui-kit.d.ts", "herdr.d.ts", "jsconfig.json"}
 BACKUPS = ".herdr-mods-backup"
 
 
-def matching_layout(path):
+def upgraded_layout(original):
+    """Return an opt-in upgrade for the exact stock-panel variant, never a merge."""
+    layout = json.loads(original)
+
+    def nodes(node):
+        yield node
+        for child in node.get("children", []):
+            yield from nodes(child)
+
+    old = False
+    for node in nodes(layout):
+        if (
+            node.get("id") == "changes"
+            and node.get("content", {}).get("mod") == "changes"
+        ):
+            node["content"]["mod"] = "workspace-changes"
+            old = True
+
     # The original local layout was cloned via main-spaces and seeded once.
     # Neither the intermediate clone nor the seed is required on a fresh host.
-    current = json.loads(path.read_text())
+    current = copy.deepcopy(layout)
     if current.get("cloned_from", {}).get("name") == "main-spaces":
         current["cloned_from"]["name"] = "main"
 
-    def strip_seed(node):
+    for node in nodes(current):
         content = node.get("content", {})
         if content.get("mod") == "project-spaces":
             content.get("props", {}).pop("initialProject", None)
-        for child in node.get("children", []):
-            strip_seed(child)
-
-    strip_seed(current)
-    return current == json.loads((ROOT / LAYOUT).read_text())
+    if current != json.loads((ROOT / LAYOUT).read_text()):
+        raise ValueError(
+            "Unexpected inbox-trial layout; refusing to overwrite personal edits"
+        )
+    return layout if old else None
 
 
 def runtime_files(directory):
@@ -81,7 +99,8 @@ def plan(home):
             )
             continue
         elif relative == LAYOUT:
-            if dest.is_file() and matching_layout(dest):
+            if dest.is_file():
+                upgraded_layout(dest.read_bytes())
                 continue
         elif dest.is_dir() and runtime_files(dest) == runtime_files(source):
             continue
@@ -157,6 +176,52 @@ def update(home, write):
     print(f"Updated {len(changes)} file(s). Previous versions: {backup}")
 
 
+def enable_changes(home, write):
+    document = plan(home)
+    dest = home / LAYOUT
+    if dest.is_symlink() or not dest.is_file():
+        raise ValueError("Expected an existing standalone inbox-trial copy")
+    original = dest.read_bytes()
+    layout = upgraded_layout(original)
+    mod = home / "mods/workspace-changes"
+    if not mod.exists():
+        print(f"Install standalone copy: {mod}")
+    if layout:
+        if (home / BACKUPS).is_symlink():
+            raise ValueError("Refusing redirected backup folder")
+        print(f"Back up {dest} under {home / BACKUPS}; change only the Changes mod")
+    elif mod.exists():
+        print("Workspace Changes already configured")
+        return
+    if not write:
+        return
+    if any(op["path"] != str(mod) for op in document["operations"]):
+        raise ValueError("Incomplete inbox-trial installation")
+    with tempfile.TemporaryDirectory(dir=home, prefix=".changes-") as scratch:
+        staged = Path(scratch)
+        if not mod.exists():
+            source = ROOT / "mods/workspace-changes"
+            shutil.copytree(
+                source, staged / "mod", ignore=shutil.ignore_patterns(*GENERATED)
+            )
+            if runtime_files(staged / "mod") != runtime_files(source):
+                raise ValueError("Staged mod differs")
+            (staged / "mod").rename(mod)
+        if layout:
+            backups = home / BACKUPS
+            backups.mkdir(mode=0o700, exist_ok=True)
+            backup = Path(tempfile.mkdtemp(prefix="changes-", dir=backups)) / LAYOUT
+            backup.parent.mkdir(mode=0o700)
+            backup.write_bytes(original)
+            print(f"Previous layout: {backup}")
+            new = staged / "layout.json"
+            new.write_text(json.dumps(layout, indent=2, ensure_ascii=False) + "\n")
+            new.chmod(0o600)
+            if dest.is_symlink() or dest.read_bytes() != original:
+                raise ValueError("Layout changed during installation")
+            new.replace(dest)
+
+
 def check():
     scratch = ROOT / ".artifacts"
     scratch.mkdir(exist_ok=True)
@@ -181,6 +246,9 @@ def main(action):
         check()
         return
     home = Path(os.environ.get("HERDR_APP_HOME", Path.home() / ".config/herdr-app"))
+    if action in ("changes-plan", "enable-changes"):
+        enable_changes(home, write=action == "enable-changes")
+        return
     if action in ("update-plan", "update"):
         update(home, write=action == "update")
         return
@@ -201,7 +269,11 @@ def main(action):
         raise ValueError(f"Unknown action: {action}")
     if plan(home)["operations"]:
         raise ValueError("Missing mods or layout; preview with make apply-plan")
-    print("Verified three mods and inbox-trial. Layout selection and keys unchanged.")
+    stock = upgraded_layout((home / LAYOUT).read_bytes()) is not None
+    panel = "stock Changes" if stock else "Workspace Changes"
+    print(
+        f"Verified {len(MODS)} mods and inbox-trial ({panel}). Layout selection and keys unchanged."
+    )
 
 
 if __name__ == "__main__":
