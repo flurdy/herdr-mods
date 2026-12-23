@@ -80,7 +80,7 @@ class WorkspaceGit(unittest.TestCase):
         self.assertTrue(listing["workspace"])
         rows = listing["repos"]
         self.assertEqual(
-            [r["name"] for r in rows], ["workspace", "api", "alias", "web", "missing"]
+            [r["name"] for r in rows], ["desk", "api", "alias", "web", "missing"]
         )
         self.assertEqual(
             [r["root"] for r in rows if "root" in r],

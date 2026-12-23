@@ -114,7 +114,7 @@ def workspace_rows(root):
         raise ValueError("Workspace folder is not a checkout root")
     if (root / "repos").is_symlink():
         raise ValueError("Redirected repos directory")
-    rows = [target(root, "workspace")]
+    rows = [target(root, root.name or str(root))]
     names, seen = set(), {str(root)}
     for item in doc["repositories"]:
         name = item.get("name") if isinstance(item, dict) else None

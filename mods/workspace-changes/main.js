@@ -94,19 +94,25 @@ export default class WorkspaceChanges extends View {
       .child(div().flex_1())
       .child(button('refresh', p.active ? 'Reading…' : 'Refresh', false, () => p.sync(current(), true)));
     const list = v_flex().id('checkouts').absolute().inset_0().overflow_y_scroll().p(6);
-    const fold = (key, title, open, click) => h_flex().id(key).flex_none().h(32).px(6).gap(7).items_center()
-      .rounded(6).role('button').accessibility_label(title).cursor_pointer().hover(s => s.bg(t.hover))
+    const {root, visible, clean} = sections(p.repos, isFocus ? null : p.visit?.anchor);
+    const divider = () => list.child(div().flex_none().h(1).mx(6).my(4).bg(t.border));
+    const fold = (key, title, open, click, isRoot = false) => h_flex().id(key).flex_none().h(32).px(6).gap(7).items_center()
+      .rounded(6).role('button').accessibility_label(isRoot ? `${title}, workspace root` : title)
+      .cursor_pointer().hover(s => s.bg(t.hover))
       .on_click((_,cx) => { click(); cx.notify(); }).child(chevron(open,t))
-      .child(div().flex_1().min_w(0).truncate().font_medium().child(title));
+      .child(h_flex().flex_1().min_w(0).items_center().gap(6)
+        .child(div().min_w(0).truncate().font_medium().child(title))
+        .when(isRoot, el => el.child(div().flex_none().rounded(4).px(4).py(1).bg(t.raised)
+          .text_size(10).font_semibold().text_color(t.muted).child('ROOT'))));
     const addRepo = r => {
       if (r.error || r.loading) {
-        list.child(note(`${label(r.name)} · ${r.error || 'Reading…'}`, r.error ? t.ansi1 : t.dim));
+        list.child(note(`${label(r.name)}${r === root ? ' · ROOT' : ''} · ${r.error || 'Reading…'}`, r.error ? t.ansi1 : t.dim));
         return;
       }
       const key = `repo-${r.root}`;
       const tracking = r.ahead == null ? (r.upstream ? 'upstream ?' : 'no upstream')
         : [r.ahead && `↑${r.ahead}`, r.behind && `↓${r.behind}`].filter(Boolean).join(' ');
-      list.child(fold(key, label(r.name), r.open, () => p.toggle(r))
+      list.child(fold(key, label(r.name), r.open, () => p.toggle(r), r === root)
         .tooltip(`${r.root}\n${r.branch} · ${r.upstream || 'no upstream'} · local refs`)
         .child(div().min_w(0).max_w(86).truncate().text_size(11).text_color(t.dim).child(label(r.branch)))
         .when(r.count > 0, el => el.child(div().flex_none().text_color(r.conflicts ? t.ansi1 : t.blocked)
@@ -135,15 +141,19 @@ export default class WorkspaceChanges extends View {
       if (r.committed?.files?.length === 0) list.child(note('Ahead · no net file changes',t.dim));
       if (r.limited || r.committed?.limited) list.child(note('File list truncated',t.blocked));
     };
-    const {visible,clean} = sections(p.repos);
     if (p.message) list.child(note(p.message, t.muted));
     else if (!p.repos.length && p.active) list.child(note('Reading checkouts…', t.dim));
+    if (root) {
+      addRepo(root);
+      if (visible.length || clean.length) divider();
+    }
     visible.forEach(addRepo);
     if (clean.length) {
       list.child(fold('clean', `Clean · in sync (${clean.length})`, p.showClean, () => { p.showClean = !p.showClean; }));
       if (p.showClean) clean.forEach(addRepo);
     }
     if (p.repos.some(r => r.common) && !p.repos.some(r => r.loading)) {
+      if (root) divider();
       list.child(fold('trees', 'Other worktrees', p.showTrees, () => p.toggleTrees()));
       if (p.showTrees) {
         p.trees.forEach(addRepo);

@@ -128,6 +128,21 @@ test('late previews are scoped to the checkout, stage and selection; ahead detai
   assert.equal(p.next().action, 'ahead');
 });
 
+test('workspace root is separate from sorted children and never counted as clean', () => {
+  const child = {...repo('api'), name:'desk', ...clean};
+  const dirty = {...repo('web'), ...clean, count:1};
+  for (const state of [clean, {...clean, ahead:2}, {loading:true}, {error:'not available'}]) {
+    const root = {...repo('desk'), ...state};
+    const groups = sections([root, child, dirty], '/desk');
+    assert.equal(groups.root, root);
+    assert.deepEqual(groups.visible, [dirty]);
+    assert.deepEqual(groups.clean, [child]);
+  }
+  const focused = sections([child]);
+  assert.equal(focused.root, undefined);
+  assert.deepEqual(focused.clean, [child]);
+});
+
 test('errors, missing upstream and ahead are not folded into clean', () => {
   const rows = [clean,{...clean,ahead:null},{error:'missing'}, {...clean, ahead:1}, {...clean,count:2}, {...clean, conflicts:1,count:1}];
   const result = sections(rows);

@@ -24,9 +24,10 @@ function rank(row) {
   return row.ahead == null ? 4 : 5;
 }
 
-export function sections(rows) {
-  const sorted = [...rows].sort((a,b) => rank(a) - rank(b));
-  return { visible: sorted.filter(r => rank(r) !== 5), clean: sorted.filter(r => rank(r) === 5) };
+export function sections(rows, anchor) {
+  const root = anchor ? rows.find(r => r.root === anchor) : undefined;
+  const sorted = rows.filter(r => r !== root).sort((a,b) => rank(a) - rank(b));
+  return { root, visible: sorted.filter(r => rank(r) !== 5), clean: sorted.filter(r => rank(r) === 5) };
 }
 
 const identity = ({path, root, common}) => ({path, root, common});
