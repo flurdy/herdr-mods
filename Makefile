@@ -1,5 +1,6 @@
 .DEFAULT_GOAL := help
-.PHONY: help test check apply-plan apply verify-apply update-plan update changes-plan enable-changes panels-plan enable-panels
+INSTALL_TARGETS := apply-plan apply verify-apply update-plan update changes-plan enable-changes panels-plan enable-panels spaces-plan enable-spaces
+.PHONY: help test check $(INSTALL_TARGETS)
 
 help:
 	@echo "check         Test bookmarks, installer and mod loading in isolation"
@@ -12,6 +13,8 @@ help:
 	@echo "enable-changes  Back up and opt in a matching standalone layout"
 	@echo "panels-plan   Preview separate Files, Changes and Beads buttons"
 	@echo "enable-panels Back up and upgrade a standalone Workspace Changes layout"
+	@echo "spaces-plan   Preview the header-only Spaces minimum"
+	@echo "enable-spaces Back up the standalone layout and lower the Spaces minimum"
 
 test:
 	@node --test tests/*.test.mjs
@@ -20,5 +23,5 @@ test:
 check: test
 	@python3 -B scripts/install.py check
 
-apply-plan apply verify-apply update-plan update changes-plan enable-changes panels-plan enable-panels:
+$(INSTALL_TARGETS):
 	@python3 -B scripts/install.py $@

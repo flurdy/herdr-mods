@@ -30,7 +30,7 @@ def nodes(node):
         yield from nodes(child)
 
 
-def upgraded_layout(original, panels=False):
+def upgraded_layout(original, upgrade="changes"):
     """Accept exact supported layouts; return only the requested upgrade."""
     layout = json.loads(original)
 
@@ -42,16 +42,22 @@ def upgraded_layout(original, panels=False):
             node.get("id") == "changes"
             and node.get("content", {}).get("mod") == "changes"
         ):
-            if panels:
-                raise ValueError("Enable Workspace Changes before adding panel buttons")
+            if upgrade != "changes":
+                raise ValueError("Enable Workspace Changes first")
             node["content"]["mod"] = "workspace-changes"
             old = True
 
     # The two-panel variant used the shipped tab bar. Both differences must
     # match as a pair; do not silently repair a partially edited layout.
     pair = {n.get("id"): n for n in nodes(layout)}
+    if pair.get("spaces", {}).get("min") == 90:
+        if upgrade == "spaces":
+            pair["spaces"]["min"] = target["spaces"]["min"]
+            old = True
+        else:
+            target["spaces"]["min"] = 90
     if pair.get("tabs", {}).get("content") == {"mod": "sheet-tabs"}:
-        if panels:
+        if upgrade == "panels":
             pair["tabs"]["content"]["mod"] = "workspace-tabs"
             if "panel-body" not in pair or not isinstance(
                 pair["panel-body"].get("children"), list
@@ -203,36 +209,40 @@ def update(home, write):
     print(f"Updated {len(changes)} file(s). Previous versions: {backup}")
 
 
-def enable_panel(home, write, panels):
+def enable_panel(home, write, upgrade):
     document = plan(home)
     dest = home / LAYOUT
     if dest.is_symlink() or not dest.is_file():
         raise ValueError("Expected an existing standalone inbox-trial copy")
     original = dest.read_bytes()
-    layout = upgraded_layout(original, panels)
-    name = "workspace-tabs" if panels else "workspace-changes"
-    prefix = "panels-" if panels else "changes-"
+    layout = upgraded_layout(original, upgrade)
+    name, change = {
+        "changes": ("workspace-changes", "change only the Changes mod"),
+        "panels": (
+            "workspace-tabs",
+            "replace the tabs reference and append Beads beside Files and Changes",
+        ),
+        "spaces": ("project-spaces", "lower only the Spaces minimum from 90 to 32 px"),
+    }[upgrade]
+    prefix = upgrade + "-"
     mod = home / "mods" / name
     source = ROOT / "mods" / name
     if not mod.exists():
+        if upgrade == "spaces":
+            raise ValueError("Install Project Spaces before enabling the heading fold")
         print(f"Install standalone copy: {mod}")
     if layout:
         if (home / BACKUPS).is_symlink():
             raise ValueError("Refusing redirected backup folder")
-        change = (
-            "replace the tabs reference and append Beads beside Files and Changes"
-            if panels
-            else "change only the Changes mod"
-        )
         print(f"Back up {dest} under {home / BACKUPS}; {change}")
     elif mod.exists():
         print(f"{name} already configured")
         return
-    if not write and not panels:
+    if not write and upgrade == "changes":
         return
     allowed = {str(mod)}
     if (
-        not panels
+        upgrade == "changes"
         and layout
         and any(n.get("content") == {"mod": "sheet-tabs"} for n in nodes(layout))
     ):
@@ -289,11 +299,10 @@ def main(action):
         check()
         return
     home = Path(os.environ.get("HERDR_APP_HOME", Path.home() / ".config/herdr-app"))
-    if action in ("changes-plan", "enable-changes", "panels-plan", "enable-panels"):
-        enable_panel(
-            home, write=action.startswith("enable-"), panels="panels" in action
-        )
-        return
+    for upgrade in ("changes", "panels", "spaces"):
+        if action in (f"{upgrade}-plan", f"enable-{upgrade}"):
+            enable_panel(home, write=action.startswith("enable-"), upgrade=upgrade)
+            return
     if action in ("update-plan", "update"):
         update(home, write=action == "update")
         return

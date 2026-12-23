@@ -3,7 +3,7 @@
     "repository": "https://github.com/stefanoginella/herdr-powertools",
     "commit": "2b4ec195d240bf40d2da6388d88e511ff66dc236",
     "path": "packages/spaces-sidebar/mods/spaces-sidebar",
-    "changes": "Local fork: renamed mod and assets, added project bookmarks, menu actions, icon retention and workspace Git arrows linked to Changes. Excludes upstream tests."
+    "changes": "Local fork: renamed mod and assets, added project bookmarks, menu actions, icon retention, workspace Git arrows linked to Changes, a folding Spaces heading and larger open rows. Excludes upstream tests."
   },
   "t3-inbox": {
     "repository": "https://github.com/JinJieBeWater/herdr-t3-inbox",

@@ -92,6 +92,34 @@ class Installation(unittest.TestCase):
         self.assertEqual(json.loads(dest.read_text()), layout)
         self.assertFalse(any((self.home / "mods").iterdir()))
 
+    def test_spaces_upgrade_only_changes_the_minimum(self):
+        dest = self.home / LAYOUT
+        layout = json.loads((ROOT / LAYOUT).read_bytes())
+        layout["cloned_from"]["name"] = "main-spaces"
+        spaces = layout["children"][0]["children"][1]["children"][0]
+        spaces["content"]["props"]["initialProject"] = {"dir": "/example"}
+        self.assertEqual(spaces["min"], 32)
+        expected = json.loads(json.dumps(layout))
+        spaces["min"] = 90
+        original = json.dumps(layout)
+        dest.write_text(original)
+        keys = (self.home / "keys.json").read_bytes()
+        self.make("apply")
+        self.assertIn(b"90", self.make("spaces-plan"))
+        self.assertEqual(dest.read_text(), original)
+        self.assertFalse((self.home / BACKUPS).exists())
+        self.make("enable-spaces")
+        self.assertEqual(json.loads(dest.read_text()), expected)
+        self.assertEqual((self.home / "keys.json").read_bytes(), keys)
+        self.make("enable-spaces")
+        (backup,) = (self.home / BACKUPS).iterdir()
+        self.assertEqual((backup / LAYOUT).read_text(), original)
+        self.make("verify-apply")
+        spaces["min"] = 85
+        dest.write_text(json.dumps(layout))
+        self.make("enable-spaces", success=False)
+        self.assertEqual(json.loads(dest.read_text()), layout)
+
     def test_standalone_panels_upgrade_preserves_choices_and_backups(self):
         dest = self.home / LAYOUT
         layout = json.loads((ROOT / LAYOUT).read_text())
