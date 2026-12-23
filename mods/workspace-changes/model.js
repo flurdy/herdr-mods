@@ -118,9 +118,26 @@ export class Panel {
   toggle(repo) {
     repo.open = !repo.open;
     if (!repo.open && this.preview?.repo === repo) this.pick(null);
-    if (!repo.open || !repo.ahead || repo.committed) return;
-    repo.committed = {loading:true};
-    this.add('ahead', {repo:identity(repo)}, result => { repo.committed = result; });
+    if (!repo.open || !repo.ahead) return;
+    if (repo.outgoing) return;
+    repo.outgoing = {loading:true};
+    this.add('ahead', {repo:identity(repo)}, result => {
+      if (!repo.open) { repo.outgoing = null; return; }
+      if (result.commits && !result.limited && result.commits.length !== repo.ahead) {
+        repo.outgoing = {error:'Commit count changed · refresh'};
+        return;
+      }
+      repo.outgoing = result;
+      if (result.commits?.length === 1) this.toggleCommit(repo, result.commits[0]);
+    });
+  }
+
+  toggleCommit(repo, commit) {
+    commit.open = !commit.open;
+    if (!commit.open && this.preview?.commit === commit) this.pick(null);
+    if (!commit.open || commit.details) return;
+    commit.details = {loading:true};
+    this.add('files', {repo:identity(repo), sha:commit.sha}, result => { commit.details = result; });
   }
 
   toggleTrees() {
@@ -146,15 +163,15 @@ export class Panel {
     }
   }
 
-  pick(repo, file) {
+  pick(repo, file, commit) {
     this.queue = this.queue.filter(job => job.action !== 'diff');
     if (!repo || (this.preview?.repo === repo && this.preview.file === file)) {
       this.preview = null;
       return;
     }
-    const selected = {repo, file, serial:++this.serial, loading:true};
+    const selected = {repo, file, commit, serial:++this.serial, loading:true};
     this.preview = selected;
-    this.add('diff', {repo:identity(repo), group:file.group, path:file.path}, result => {
+    this.add('diff', {repo:identity(repo), group:file.group, path:file.path, sha:commit?.sha}, result => {
       if (this.preview === selected) Object.assign(selected, result, {loading:false});
     });
   }

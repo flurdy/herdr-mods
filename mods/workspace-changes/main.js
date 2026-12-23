@@ -26,14 +26,15 @@ const chevron = (open, t) => svg(`mods/workspace-chrome/chevron-${open ? 'down' 
   .size(11).flex_none().text_color(t.dim);
 
 function detail(t, preview) {
-  const {repo, file, serial, lines = []} = preview;
+  const {repo, file, commit, serial, lines = []} = preview;
   const id = `patch-${serial}`;
-  const title = `${repo.name} · ${file.group} / ${label(file.path)}`;
+  const title = `${label(repo.name)} · ${commit ? commit.sha.slice(0, 8) : file.group} / ${label(file.path)}`;
   const width = lines.reduce((max, line) => Math.max(max, line.replace(/\t/g,'    ').length * 8 + 28), 280);
   const message = preview.loading ? 'Loading…' : preview.error || (!lines.length ? 'No text changes' : '');
   return v_flex().flex_1().min_h(0).border_t(1).border_color(t.border)
     .child(h_flex().h(32).flex_none().px(10).gap(6).items_center()
-      .child(div().flex_1().min_w(0).truncate().tooltip(title).font_medium().text_size(12).child(title))
+      .child(div().flex_1().min_w(0).truncate().tooltip(commit ? `${title}\n${label(commit.subject)}` : title)
+        .font_medium().text_size(12).child(title))
       .when(preview.limited, el => el.child(div().text_size(11).text_color(t.blocked).child('Truncated')))
       .child(div().id('close-patch').px(6).cursor_pointer().accessibility_label('Close preview')
         .on_click((_,cx) => { preview.close(); cx.notify(); }).child('×')))
@@ -104,6 +105,20 @@ export default class WorkspaceChanges extends View {
         .child(div().min_w(0).truncate().font_medium().child(title))
         .when(isRoot, el => el.child(div().flex_none().rounded(4).px(4).py(1).bg(t.raised)
           .text_size(10).font_semibold().text_color(t.muted).child('ROOT'))));
+    const addFile = (repo, file, commit) => {
+      const {mark, group, path} = file;
+      const active = p.preview?.repo === repo && p.preview.file === file;
+      const color = commit ? t.dim : 'D!'.includes(mark) ? t.ansi1 : 'A?'.includes(mark) ? t.ansi2 : t.blocked;
+      const change = {A:'Added', M:'Modified', D:'Deleted', T:'Type changed'}[mark] ?? 'Changed';
+      const hint = commit ? `${change} in this commit · ${commit.sha.slice(0,8)}\n${label(path)}` : label(path);
+      const id = JSON.stringify([`repo-${repo.root}`, commit?.sha ?? group, path]);
+      list.child(h_flex().id(id).h(26).flex_none().items_center().pl(commit ? 42 : 26).pr(6).gap(6)
+        .rounded(5).cursor_pointer().tooltip(hint).accessibility_label(hint)
+        .hover(s => s.bg(t.hover)).when(active, el => el.bg(t.selected))
+        .on_click((_,cx) => { p.pick(repo, file, commit); cx.notify(); })
+        .child(div().w(14).flex_none().text_size(11).text_color(color).child(mark))
+        .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().text_size(12).child(label(path))));
+    };
     const addRepo = r => {
       if (r.error || r.loading) {
         list.child(note(`${label(r.name)}${r === root ? ' · ROOT' : ''} · ${r.error || 'Reading…'}`, r.error ? t.ansi1 : t.dim));
@@ -120,26 +135,35 @@ export default class WorkspaceChanges extends View {
         .when(Boolean(tracking), el => el.child(div().flex_none().text_size(11.5)
           .text_color(r.ahead ? t.ansi2 : t.muted).child(tracking))));
       if (!r.open) return;
-      if (!r.count) list.child(note('Clean working tree', t.dim));
-      const files = [...r.files, ...(r.committed?.files ?? [])];
-      for (const group of ['Conflict','Staged','Unstaged','Untracked','Ahead']) {
-        const items = files.filter(f => f.group === group);
+      if (!r.count) list.child(note('✓ No uncommitted changes', t.dim).pl(24));
+      for (const group of ['Conflict','Staged','Unstaged','Untracked']) {
+        const items = r.files.filter(f => f.group === group);
         if (!items.length) continue;
-        list.child(div().flex_none().pl(24).py(4).text_size(11).font_semibold().text_color(t.muted)
-          .child(group === 'Ahead' ? 'Ahead · since common ancestor' : group));
-        for (const file of items) {
-          const active = p.preview?.repo === r && p.preview.file === file;
-          list.child(h_flex().id(JSON.stringify([key,group,file.path])).h(26).flex_none().items_center().pl(26).pr(6).gap(6)
-            .rounded(5).cursor_pointer().hover(s => s.bg(t.hover)).when(active, el => el.bg(t.selected))
-            .on_click((_,cx) => { p.pick(r,file); cx.notify(); })
-            .child(div().w(14).flex_none().text_size(11).text_color('D!'.includes(file.mark) ? t.ansi1 : 'A?'.includes(file.mark) ? t.ansi2 : t.blocked).child(file.mark))
-            .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().text_size(12).tooltip(label(file.path)).child(label(file.path))));
-        }
+        list.child(div().flex_none().pl(24).py(4).text_size(11).font_semibold().text_color(t.muted).child(group));
+        for (const file of items) addFile(r, file);
       }
-      if (r.committed?.loading) list.child(note('Reading ahead changes…',t.dim));
-      if (r.committed?.error) list.child(note(r.committed.error,t.ansi1));
-      if (r.committed?.files?.length === 0) list.child(note('Ahead · no net file changes',t.dim));
-      if (r.limited || r.committed?.limited) list.child(note('File list truncated',t.blocked));
+      if (r.limited) list.child(note('File list truncated', t.blocked));
+      if (!r.ahead) return;
+      list.child(div().flex_none().pl(24).py(5).text_size(12).font_semibold().text_color(t.muted)
+        .tooltip(`Compared with ${r.upstream} as of the last fetch`)
+        .child(`↑ ${r.ahead} ${r.ahead === 1 ? 'commit' : 'commits'} to push`));
+      const outgoing = r.outgoing;
+      if (outgoing?.loading) list.child(note('Reading commits…', t.dim).pl(26));
+      if (outgoing?.error) list.child(note(outgoing.error, t.ansi1));
+      if (!outgoing?.commits) return;
+      for (const commit of outgoing.commits) {
+        const subject = label(commit.subject);
+        list.child(fold(`${key}-${commit.sha}`, subject, commit.open, () => p.toggleCommit(r, commit))
+          .pl(24).h(28).text_size(12).tooltip(`${subject}\n${commit.sha}`));
+        if (!commit.open) continue;
+        const details = commit.details;
+        if (details.loading) list.child(note('Reading files…', t.dim).pl(42));
+        if (details.error) list.child(note(details.error, t.ansi1));
+        if (details.files?.length === 0) list.child(note('No file changes', t.dim).pl(42));
+        for (const file of details.files ?? []) addFile(r, file, commit);
+        if (details.limited) list.child(note('File list truncated', t.blocked));
+      }
+      if (outgoing.limited) list.child(note(`Showing the latest ${outgoing.commits.length} commits`, t.dim));
     };
     if (p.message) list.child(note(p.message, t.muted));
     else if (!p.repos.length && p.active) list.child(note('Reading checkouts…', t.dim));

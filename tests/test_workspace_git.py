@@ -176,17 +176,83 @@ class WorkspaceGit(unittest.TestCase):
         self.assertEqual(
             (status["ahead"], status["behind"], status["count"]), (1, 0, 0)
         )
-        files = self.read("ahead", repo=a)["files"]
-        self.assertEqual(files, [{"group": "Ahead", "path": "README.md", "mark": "M"}])
+        (commit,) = self.read("ahead", repo=a)["commits"]
+        self.assertEqual(commit["subject"], "change")
+        sha = commit["sha"]
+        files = self.read("files", repo=a, sha=sha)["files"]
+        self.assertEqual(
+            files, [{"group": "Committed", "path": "README.md", "mark": "M"}]
+        )
         self.assertIn(
             "+committed",
-            self.read("diff", repo=a, group="Ahead", path="README.md")["lines"],
+            self.read("diff", repo=a, group="Committed", sha=sha, path="README.md")[
+                "lines"
+            ],
         )
         rows = self.read("worktrees", repo=a)["repos"]
         alternate = next(r for r in rows if r["root"] == str(alt))
         self.assertEqual(self.read("status", repo=alternate)["branch"], "detached")
         self.git(self.api, "branch", "-D", "baseline")
         self.assertIsNone(self.read("status", repo=a)["ahead"])
+
+    def test_outgoing_commits_keep_individual_patches_even_if_changes_cancel(self):
+        a = self.discover()["repos"][1]
+        self.git(self.api, "branch", "base")
+        self.git(self.api, "branch", "--set-upstream-to=base")
+        readme = self.api / "README.md"
+        readme.write_text("first\n")
+        extra = self.api / "two words.txt"
+        extra.write_text("extra\n")
+        self.git(self.api, "add", "README.md", extra.name)
+        self.git(self.api, "commit", "-qm", "feat: café | initial", "-m", "body")
+        readme.write_text("api\n")
+        extra.unlink()
+        self.git(self.api, "commit", "-qm", "undo", "--", "README.md", extra.name)
+        readme.write_text("uncommitted\n")
+        result = self.read("ahead", repo=a)
+        self.assertFalse(result["limited"])
+        undo, first = result["commits"]
+        self.assertEqual(
+            [undo["subject"], first["subject"]], ["undo", "feat: café | initial"]
+        )
+        for commit, mark, added in [(first, "A", "+first"), (undo, "D", "+api")]:
+            sha = commit["sha"]
+            self.assertRegex(sha, r"^[0-9a-f]{40,64}$")
+            files = self.read("files", repo=a, sha=sha)["files"]
+            self.assertIn(
+                {"path": extra.name, "mark": mark, "group": "Committed"}, files
+            )
+            patch = self.read(
+                "diff", repo=a, group="Committed", path="README.md", sha=sha
+            )["lines"]
+            self.assertIn(added, patch)
+            self.assertNotIn("+uncommitted", patch)
+        for bad in ("HEAD", "--all", "a" * 39, "a" * 41):
+            self.assertIn("error", self.read("files", repo=a, sha=bad))
+            self.assertIn(
+                "error",
+                self.read("diff", repo=a, group="Committed", path="README.md", sha=bad),
+            )
+
+    def test_merge_uses_first_parent_and_empty_commits_have_no_files(self):
+        a = self.discover()["repos"][1]
+        self.git(self.api, "switch", "-qc", "topic")
+        (self.api / "new").write_text("feature\n")
+        self.git(self.api, "add", "new")
+        self.git(self.api, "commit", "-qm", "feature")
+        self.git(self.api, "switch", "-q", "main")
+        self.git(self.api, "commit", "-qm", "empty", "--allow-empty")
+        empty = self.git(self.api, "rev-parse", "HEAD").decode().strip()
+        self.assertEqual(self.read("files", repo=a, sha=empty)["files"], [])
+        self.git(self.api, "merge", "--no-ff", "-qm", "merge", "topic")
+        sha = self.git(self.api, "rev-parse", "HEAD").decode().strip()
+        self.assertEqual(
+            [f["path"] for f in self.read("files", repo=a, sha=sha)["files"]], ["new"]
+        )
+        self.assertIn(
+            "+feature",
+            self.read("diff", repo=a, group="Committed", path="new", sha=sha)["lines"],
+        )
 
     def test_literal_paths_conflicts_and_unborn_head(self):
         a = self.discover()["repos"][1]

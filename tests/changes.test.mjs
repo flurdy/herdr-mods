@@ -128,6 +128,63 @@ test('late previews are scoped to the checkout, stage and selection; ahead detai
   assert.equal(p.next().action, 'ahead');
 });
 
+test('one outgoing commit expands once; folding it dismisses a pending preview', () => {
+  const p = load();
+  const [r] = p.repos;
+  p.finish(p.next(), {...clean, ahead:1});
+  p.toggle(r);
+  const commit = {sha:'a'.repeat(40), subject:'fix: title'};
+  p.finish(p.next(), {commits:[commit]});
+  const files = p.next();
+  assert.equal(files.action, 'files');
+  assert.equal(files.args.sha, commit.sha);
+  const file = {path:'README.md',group:'Committed',mark:'M'};
+  p.finish(files, {files:[file]});
+  p.pick(r, file, commit);
+  const diff = p.next();
+  assert.equal(diff.args.sha, commit.sha);
+  p.toggleCommit(r, commit);
+  p.finish(diff, {lines:['+late']});
+  assert.equal(p.preview, null);
+  p.toggleCommit(r, commit);
+  assert.equal(p.next(), undefined);
+});
+
+test('a closed checkout or stale count does not trigger automatic file reads', () => {
+  const p = load();
+  const [r] = p.repos;
+  p.finish(p.next(), {...clean, ahead:1});
+  p.toggle(r);
+  const pending = p.next();
+  p.toggle(r);
+  p.finish(pending, {commits:[{sha:'a'.repeat(40)}]});
+  assert.equal(p.next(), undefined);
+  p.toggle(r);
+  p.finish(p.next(), {commits:[]});
+  assert.match(r.outgoing.error, /refresh/);
+  assert.equal(p.next(), undefined);
+});
+
+test('multiple commits start folded; equal paths in two commits have independent previews', () => {
+  const p = load();
+  const [r] = p.repos;
+  const commits = ['a','b'].map(c => ({sha:c.repeat(40), subject:'same'}));
+  p.finish(p.next(), {...clean, ahead:2});
+  p.toggle(r);
+  p.finish(p.next(), {commits});
+  assert.equal(p.next(), undefined);
+  for (const commit of commits) {
+    p.toggleCommit(r, commit);
+    p.finish(p.next(), {files:[{path:'README.md',group:'Committed',mark:'M'}]});
+  }
+  const select = c => { p.pick(r, c.details.files[0], c); return p.next(); };
+  const old = select(commits[0]), latest = select(commits[1]);
+  p.finish(latest, {lines:['+new']});
+  p.finish(old, {lines:['+old']});
+  assert.equal(p.preview.commit, commits[1]);
+  assert.deepEqual(p.preview.lines, ['+new']);
+});
+
 test('workspace root is separate from sorted children and never counted as clean', () => {
   const child = {...repo('api'), name:'desk', ...clean};
   const dirty = {...repo('web'), ...clean, count:1};

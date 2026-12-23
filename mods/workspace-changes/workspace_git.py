@@ -11,6 +11,7 @@ import sys
 import time
 from pathlib import Path
 
+MAX_COMMITS = 100
 MAX_FILES = 500
 MAX_BYTES = 2 * 1024 * 1024
 DEADLINE = float("inf")
@@ -286,10 +287,52 @@ DIFF = ("--no-ext-diff", "--no-textconv", "--no-color", "--no-renames")
 
 def ahead(root):
     fields = git(
-        root, "diff", *DIFF, "--name-status", "-z", "@{upstream}...HEAD", "--"
+        root,
+        "log",
+        "--no-show-signature",
+        "--no-notes",
+        "--no-color",
+        "--no-patch",
+        f"--max-count={MAX_COMMITS + 1}",
+        "--topo-order",
+        "--format=%H%x00%s",
+        "-z",
+        "@{upstream}..HEAD",
+        "--",
     ).split("\0")
+    commits = [
+        {"sha": sha, "subject": subject[:512] or "(no subject)"}
+        for sha, subject in zip(fields[::2], fields[1::2])
+    ]
+    return {"commits": commits[:MAX_COMMITS], "limited": len(commits) > MAX_COMMITS}
+
+
+def show_commit(root, sha, *options, paths=()):
+    # Pin both reads to the selected object, not the current branch or a row index.
+    if not isinstance(sha, str) or not re.fullmatch(
+        r"[0-9a-f]{40}(?:[0-9a-f]{24})?", sha
+    ):
+        raise ValueError("Invalid commit ID")
+    return git(
+        root,
+        "show",
+        "--format=",
+        "--no-notes",
+        "--no-show-signature",
+        "--root",
+        "--diff-merges=first-parent",
+        *DIFF,
+        *options,
+        f"{sha}^{{commit}}",
+        "--",
+        *paths,
+    )
+
+
+def commit_files(root, sha):
+    fields = show_commit(root, sha, "--name-status", "-z").split("\0")
     files = [
-        {"group": "Ahead", "mark": mark, "path": path}
+        {"group": "Committed", "mark": mark, "path": path}
         for mark, path in zip(fields[::2], fields[1::2])
     ]
     return {"files": files[:MAX_FILES], "limited": len(files) > MAX_FILES}
@@ -324,19 +367,17 @@ def untracked(root, path):
     return ["+" + line for line in data.decode("utf-8").splitlines()]
 
 
-def preview(root, group, path):
+def preview(root, group, path, sha=None):
     if any(part in ("", ".", "..", ".git") for part in path.split("/")):
         raise ValueError("Invalid file path")
     if group == "Untracked":
         lines = untracked(root, path)
     else:
-        ranges = {
-            "Staged": ["--cached"],
-            "Unstaged": [],
-            "Conflict": ["--cc"],
-            "Ahead": ["@{upstream}...HEAD"],
-        }
-        patch = git(root, "diff", *DIFF, *ranges[group], "--", path)
+        if group == "Committed":
+            patch = show_commit(root, sha, "--patch", paths=(path,))
+        else:
+            ranges = {"Staged": ["--cached"], "Unstaged": [], "Conflict": ["--cc"]}
+            patch = git(root, "diff", *DIFF, *ranges[group], "--", path)
         lines = patch.splitlines()
         start = next((i for i, line in enumerate(lines) if line.startswith("@@")), None)
         if start is not None:
@@ -361,8 +402,10 @@ def query(action, params):
         return worktrees(root, common)
     if action == "ahead":
         return ahead(root)
+    if action == "files":
+        return commit_files(root, params["sha"])
     if action == "diff":
-        return preview(root, params["group"], params["path"])
+        return preview(root, params["group"], params["path"], params.get("sha"))
     raise ValueError("Unsupported query")
 
 
