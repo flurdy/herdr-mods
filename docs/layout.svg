@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 406" width="1040" height="406" role="img" aria-labelledby="title desc">
-  <title id="title">Herdr mods — illustrated workspace</title>
+  <title id="title">Herdr Workbench — illustrated workspace</title>
   <desc id="desc">Fictional example: Atlas is active, one agent needs input, a terminal shows passing tests and Changes lists a commit to push.</desc>
   <style>
     text { font: 16px system-ui, sans-serif; fill: #e2e6ee }

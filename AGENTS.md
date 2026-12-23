@@ -1,4 +1,4 @@
-# Herdr mods
+# Herdr Workbench
 
 - Work on local `main`. No PRs or automatic pushes. Use the agents workspace for Beads, not a new store here.
 - This checkout owns portable sources, not a snapshot of a Herdr home. Never commit session data, project paths, local IDs, caches, generated type files or complete personal settings.

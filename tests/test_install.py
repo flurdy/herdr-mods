@@ -74,7 +74,7 @@ class Installation(unittest.TestCase):
         raw = self.make("apply-plan")
         plan = json.loads(raw)
         self.assertEqual(plan["schemaVersion"], "apply-plan/v1")
-        self.assertEqual(plan["installer"], "herdr-mods")
+        self.assertEqual(plan["installer"], "herdr-workbench")
         self.assertEqual(len(plan["operations"]), len(MODS) + 1)
         self.assertFalse(any((self.home / "mods").iterdir()))
         digest = hashlib.sha256(raw).hexdigest()

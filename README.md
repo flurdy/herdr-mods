@@ -1,6 +1,6 @@
-# Herdr mods
+# Herdr Workbench
 
-**Workbench** is a project-first layout for [Herdr App](https://github.com/herdrdev/herdr-app).
+A project-first layout for [Herdr App](https://github.com/herdrdev/herdr-app).
 See which agents need you, switch projects and review changes without leaving the terminal.
 
 ![Illustrated layout with example projects and agents on the left, a terminal in the middle and Git changes on the right](docs/layout.svg)

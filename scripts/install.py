@@ -1,4 +1,4 @@
-"""Link missing Herdr mods and refresh standalone mod copies, keeping backups."""
+"""Install Herdr Workbench and refresh standalone mod copies, keeping backups."""
 
 import copy
 import hashlib
@@ -164,7 +164,7 @@ def plan(home):
         )
     return {
         "schemaVersion": "apply-plan/v1",
-        "installer": "herdr-mods",
+        "installer": "herdr-workbench",
         "destinations": [{"path": str(folder), "exists": True} for folder in folders],
         "operations": operations,
         "unchanged": len(paths) - len(operations),
