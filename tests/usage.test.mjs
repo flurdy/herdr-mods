@@ -77,7 +77,7 @@ test('narrow reminder keeps gauges, while tooltips and panel retain precise valu
   await refresh();
   const cells = summary(usage.rows,now);
   assert.deepEqual(cells.map(c=>c.used),[0,73.4,null]);
-  assert.deepEqual([275,230,185,160].map(px=>compactSegments(px,cells).claude),[5,3,3,3]);
+  assert.deepEqual([275,230,185,160].map(px=>compactSegments(px,cells).claude),[5,5,5,5]);
   assert.equal(compactSegments(185,cells.slice(0,2)).claude,5);
   assert.equal(cells[2].compact,'-$12');
   assert.equal(cells[2].value,'-$12.35');
@@ -119,7 +119,7 @@ test('from 230px one Claude group holds both windows without querying again', as
   }
   for (const width of [160,229,230,248,255,269,270,319,320,480]) {
     const fit = compactSegments(width,summary(usage.rows,now,width));
-    assert.equal(fit.claude,width < 270 ? 3 : 5);
+    assert.equal(fit.claude,width >= 230 && width < 270 ? 3 : 5);
     assert.equal(fit.codex,5);
     assert.equal(fit.short,width < 320);
   }
@@ -132,7 +132,10 @@ test('from 230px one Claude group holds both windows without querying again', as
   session.used = null;
   assert.deepEqual(values(269),[['Claude','wk','91%',undefined],...rest]);
   claude.windows.shift(); // A weekly-only account has no session window at all.
-  for (const width of [185,229,230,269,480]) assert.deepEqual(values(width),[['Claude','wk','91%',undefined],...rest]);
+  for (const width of [185,229,230,269,480]) {
+    assert.deepEqual(values(width),[['Claude','wk','91%',undefined],...rest]);
+    assert.equal(compactSegments(width,summary(usage.rows,now,width)).claude,5);
+  }
   assert.equal(calls.length,3);
 });
 

@@ -101,7 +101,7 @@ function reminder(t, now) {
     if (c.week) line.child(limit(c)).child(limit(c.week));
     else if (c.used !== null) line.child(bar(c));
     else line.child(text(value,c.stale || !c.compact ? t.muted : t.ansi2).text_size(13).font_medium());
-    const heading = !fit.paired && c.suffix ? `${label} ${c.suffix}` : label;
+    const heading = c.id === 'claude' && !c.week ? `${label} ${c.suffix}` : label;
     button.child(v_flex().flex_1().flex_grow(c.week ? 2 : 1).min_w(0).items_center().gap(1)
       .child(text((c.stale ? '~' : '') + heading,t.dim).text_size(11))
       .child(line));

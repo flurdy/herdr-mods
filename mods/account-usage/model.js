@@ -189,8 +189,7 @@ export function compactSegments(width, cells) {
   const room = width - 16 - 6 * (cells.length - 1);
   const short = paired ? cells.length === 3 && width < 320 : room < 70 * cells.length;
   // Only the paired gauges have inline labels competing for horizontal space.
-  const smallClaude = paired ? width < 270 : short;
-  return {paired, short, claude:smallClaude ? 3 : 5, codex:5};
+  return {short, claude:paired && width < 270 ? 3 : 5, codex:5};
 }
 
 export function summary(rows, now, width = 0) {
