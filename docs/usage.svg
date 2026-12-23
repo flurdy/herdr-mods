@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="236" viewBox="0 0 390 236" role="img" aria-labelledby="title">
+  <title id="title">Example Usage panel showing separate Claude session and weekly limits</title>
+  <style>
+    text { font: 15px system-ui, sans-serif; fill: #e2e6ee }
+    .bold { font-weight: 600 }
+    .dim { font-size: 13px; fill: #abb6c7 }
+    .right { text-anchor: end }
+  </style>
+  <rect width="390" height="236" rx="10" fill="#171a21"/>
+  <text x="16" y="28" class="bold">Usage</text>
+  <text x="374" y="28" style="fill:#85bcff" class="right">Refresh</text>
+  <rect x="14" y="45" width="362" height="177" rx="9" fill="none" stroke="#3c4554"/>
+  <text x="28" y="72" class="bold">Claude</text>
+  <text x="362" y="72" class="right dim">Updated · 10:00</text>
+  <text x="28" y="102">Session</text>
+  <text x="362" y="102" class="right">18% used</text>
+  <text x="28" y="164">Weekly</text>
+  <text x="362" y="164" class="right">56% used</text>
+  <g stroke-width="8" stroke-dasharray="62 6">
+    <path d="M28 116h334M28 178h334" stroke="#394351"/>
+    <path d="M28 116h62" stroke="#89d9a1"/>
+    <path d="M28 178h198" stroke="#edbf6b"/>
+  </g>
+  <text x="28" y="140" class="dim">Resets Mon 13:00</text>
+  <text x="362" y="140" class="right dim">3h</text>
+  <text x="28" y="202" class="dim">Resets Thu 10:00</text>
+  <text x="362" y="202" class="right dim">3d</text>
+</svg>

@@ -12,13 +12,15 @@ In `inbox-trial`, **Files**, **Changes**, **Beads** and [**Usage**](usage.md) sh
 
 ## Beads
 
+![Illustration of a selected example task with its details below the list](beads.svg)
+
 Choose **Beads** directly. **In progress** and **Ready** start open. **Blocked**, **Deferred** and **Backlog** (unblocked P4 work) start folded. A deferred bead can also be blocked. This is a status view, not a picker.
 
 - Rows alternate subtly and show the ID beside the priority. Select a bead to open a separately scrolling detail pane in the lower 40% of the panel. Select another to switch, or click the same row or **×** to close. **Copy ID** puts just the ID on the clipboard.
 - Details come from one exact read of the owning store on selection. Labels, machines and local dates are separate from the description. Expand **Acceptance criteria** or fold **Comments**. Long descriptions and criteria are clipped at 4,000 characters each. The pane shows up to 25 comments (2,000 characters each), with agent claim records summarized instead of exposing session metadata.
 - **Filter** narrows the snapshot by owning repository or registered repository label and by `run-on:` machine label. A machine includes unrestricted work. **Clear** restores all rows. Failed stores keep their warning even when filtering.
 - The starting folder's project wins over a terminal that has moved elsewhere. Without a project there, the reader follows the focused directory, remembering a workspace only for validated members. No store means an empty view. No neighbouring directory search or remote Space access.
-- Requires Python 3.10+ and `bd` with `--readonly`, `--sandbox` and `list --brief` (tested on 1.4.1). Workspaces also need the shared `~/.agents/skills/next/scripts/next-select stores` resolver. It validates the workspace and identifies independent stores; workspace-owned members use the root once. Invalid workspaces never silently fall back to a partial local list.
+- Requires Python 3.10+ and `bd` with `--readonly`, `--sandbox` and `list --brief` (tested on 1.4.1). Workspaces also need the [agent-skills resolver](https://github.com/flurdy/agent-skills/tree/main/skills/next) at `~/.agents/skills/next/scripts/next-select` with its `stores` command. It validates the workspace and identifies independent stores; workspace-owned members use the root once. Invalid workspaces never silently fall back to a partial local list.
 - Use trusted local embedded or local server Dolt stores, without redirects or custom routing. `beads.py` only issues read-only, sandboxed `list` and `blocked` queries. It does not start a server, migrate, claim, wake deferred work or sync. The detail query requires `list --include-comments` and displays plain text, never raw command errors or attachments.
 - **↻** refreshes manually. There is no polling. At most two jobs run at a time, with four queries per store, four seconds per command, seven seconds per job and a 15-second scan budget. Hiding the view drops queued jobs; running jobs can finish. Results over 2 MiB per query or 500 rows per group per store report an error.
 
@@ -26,7 +28,7 @@ Choose **Beads** directly. **In progress** and **Ready** start open. **Blocked**
 
 **↑** means commits to push, **↓** means commits to pull. Hover for totals and the contributing checkouts; click the arrows on a local Space to select it and open Changes in Workspace mode (Focused for a standalone checkout). The badge on the Space icon still counts agents. Arrows use cached upstream refs and never fetch, pull or push.
 
-For local workspaces, Project Spaces runs `project-workspace git-counts` from the app’s `PATH` on the Space folder or the nearest workspace above the active tab’s directory. Counts include the root and registered checkouts, not alternate worktrees. A **?** signals unavailable data, including a missing helper or invalid workspace. Repositories without an upstream contribute no arrows. Standalone and remote Spaces keep the existing single-repository lookup; remote arrows do not open the local Changes panel.
+For local workspaces, Project Spaces runs the [ai-tools workspace helper](https://github.com/flurdy/ai-tools/tree/main/shared/project-workspace) (`project-workspace git-counts`) from the app’s `PATH` on the Space folder or the nearest workspace above the active tab’s directory. Counts include the root and registered checkouts, not alternate worktrees. A **?** signals unavailable data, including a missing helper or invalid workspace. Repositories without an upstream contribute no arrows. Standalone and remote Spaces keep the existing single-repository lookup; remote arrows do not open the local Changes panel.
 
 Workspace counts refresh while the sidebar is visible and the window is active, after Git activity or about once a minute. Spaces with the same root share a 10-second cache. The existing Space Git switch also disables workspace reads.
 
@@ -38,7 +40,7 @@ Two reader requests at a time, three seconds per Git call and a ten-second scan 
 
 ## Existing installations
 
-Refresh standalone copies with `make update-plan` and `make update`. The new reader removes the old nested Beads view; a two-panel layout needs the following opt-in to show Beads again.
+[Refresh standalone copies](guide.md#upgrading) with `make update-plan` and `make update`. The new reader removes the old nested Beads view; a two-panel layout needs the following opt-in to show Beads again.
 
 `make panels-plan` previews the upgrade. `make enable-panels` installs `workspace-tabs` if missing, backs up a matching standalone layout under `.herdr-mods-backup/panels-*/layouts/`, then replaces the tab bar reference and appends the Beads block. The layout ID, panel dimensions, personal seed, keys, global panel preferences and original tab bar data are unchanged. The new tab bar starts with the visible layout choice and builds its own per-Space memory. Restore the backed-up layout and previous standalone mod files to roll back.
 

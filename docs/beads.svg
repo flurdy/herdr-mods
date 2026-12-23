@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="320" viewBox="0 0 390 320" role="img" aria-labelledby="title">
+  <title id="title">Example Beads panel with a selected task and details below the list</title>
+  <style>
+    text { font: 15px system-ui, sans-serif; fill: #e2e6ee }
+    .bold { font-weight: 600 }
+    .id { font: 14px monospace; fill: #85bcff }
+    .dim { font-size: 13px; fill: #abb6c7 }
+  </style>
+  <rect width="390" height="320" rx="10" fill="#171a21"/>
+  <text x="16" y="28" class="bold">Beads</text>
+  <text x="317" y="28" class="dim">Filter</text>
+  <text x="16" y="65" class="bold">Ready (2)</text>
+  <rect y="78" width="390" height="54" fill="#26374e"/>
+  <rect y="78" width="3" height="54" fill="#85bcff"/>
+  <text x="16" y="98" class="id">demo-01</text>
+  <text x="95" y="98" class="dim">P2</text>
+  <text x="16" y="120">Add a scale to the map</text>
+  <text x="16" y="153" class="id">demo-02</text>
+  <text x="95" y="153" class="dim">P3</text>
+  <text x="16" y="175">Export route as an image</text>
+  <path stroke="#454e5e" d="M0 193h390"/>
+  <text x="16" y="220" class="id">demo-01</text>
+  <text x="285" y="220" class="dim">Copy ID</text>
+  <text x="361" y="220">×</text>
+  <text x="16" y="249" class="bold">Add a scale to the map</text>
+  <text x="16" y="273">Show the distance at the current zoom.</text>
+  <text x="16" y="302" class="dim">›  Acceptance criteria</text>
+</svg>
