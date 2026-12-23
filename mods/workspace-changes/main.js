@@ -97,14 +97,19 @@ export default class WorkspaceChanges extends View {
     const list = v_flex().id('checkouts').absolute().inset_0().overflow_y_scroll().p(6);
     const {root, visible, clean} = sections(p.repos, isFocus ? null : p.visit?.anchor);
     const divider = () => list.child(div().flex_none().h(1).mx(6).my(4).bg(t.border));
-    const fold = (key, title, open, click, isRoot = false) => h_flex().id(key).flex_none().h(32).px(6).gap(7).items_center()
-      .rounded(6).role('button').accessibility_label(isRoot ? `${title}, workspace root` : title)
+    const fold = (key, title, open, click, {isRoot, subject, branch} = {}) => h_flex().id(key)
+      .flex_none().h(branch ? 44 : 32).px(6).gap(7).items_center().rounded(6).role('button')
+      .accessibility_label(isRoot ? `${title}, workspace root` : branch ? `${title}, ${branch}` : title)
       .cursor_pointer().hover(s => s.bg(t.hover))
       .on_click((_,cx) => { click(); cx.notify(); }).child(chevron(open,t))
-      .child(h_flex().flex_1().min_w(0).items_center().gap(6)
-        .child(div().min_w(0).truncate().font_medium().child(title))
-        .when(isRoot, el => el.child(div().flex_none().rounded(4).px(4).py(1).bg(t.raised)
-          .text_size(10).font_semibold().text_color(t.muted).child('ROOT'))));
+      .child(v_flex().flex_1().min_w(0).gap(2)
+        .child(h_flex().min_w(0).items_center().gap(6)
+          .child(div().min_w(0).truncate().when(subject, el => el.font_semibold())
+            .when(!subject, el => el.font_medium()).child(title))
+          .when(isRoot, el => el.child(div().flex_none().rounded(4).px(4).py(1).bg(t.raised)
+            .text_size(10).font_semibold().text_color(t.muted).child('ROOT'))))
+        .when(Boolean(branch), el => el.child(div().truncate().text_ellipsis_middle()
+          .text_size(11).text_color(t.muted).child(branch))));
     const addFile = (repo, file, commit) => {
       const {mark, group, path} = file;
       const active = p.preview?.repo === repo && p.preview.file === file;
@@ -117,9 +122,10 @@ export default class WorkspaceChanges extends View {
         .hover(s => s.bg(t.hover)).when(active, el => el.bg(t.selected))
         .on_click((_,cx) => { p.pick(repo, file, commit); cx.notify(); })
         .child(div().w(14).flex_none().text_size(11).text_color(color).child(mark))
-        .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().text_size(12).child(label(path))));
+        .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().text_size(12)
+          .when(Boolean(commit) && !active, el => el.text_color(t.muted)).child(label(path))));
     };
-    const addRepo = r => {
+    const addRepo = (r, worktree = false) => {
       if (r.error || r.loading) {
         list.child(note(`${label(r.name)}${r === root ? ' · ROOT' : ''} · ${r.error || 'Reading…'}`, r.error ? t.ansi1 : t.dim));
         return;
@@ -127,13 +133,14 @@ export default class WorkspaceChanges extends View {
       const key = `repo-${r.root}`;
       const tracking = r.ahead == null ? (r.upstream ? 'upstream ?' : 'no upstream')
         : [r.ahead && `↑${r.ahead}`, r.behind && `↓${r.behind}`].filter(Boolean).join(' ');
-      list.child(fold(key, label(r.name), r.open, () => p.toggle(r), r === root)
+      const branch = label(r.branch);
+      list.child(fold(key, label(r.name), r.open, () => p.toggle(r), {isRoot:r === root, branch:worktree ? branch : null})
         .tooltip(`${r.root}\n${r.branch} · ${r.upstream || 'no upstream'} · local refs`)
-        .child(div().min_w(0).max_w(86).truncate().text_size(11).text_color(t.dim).child(label(r.branch)))
+        .when(!worktree, el => el.child(div().min_w(0).max_w(86).truncate().text_size(11).text_color(t.dim).child(branch)))
         .when(r.count > 0, el => el.child(div().flex_none().text_color(r.conflicts ? t.ansi1 : t.blocked)
           .child(`${r.conflicts ? '! ' : ''}${r.count} ${r.count === 1 ? 'file' : 'files'}`)))
-        .when(Boolean(tracking), el => el.child(div().flex_none().text_size(11.5)
-          .text_color(r.ahead ? t.ansi2 : t.muted).child(tracking))));
+        .when(Boolean(tracking), el => el.child(div().flex_none().text_size(r.ahead == null ? 10 : 11.5)
+          .text_color(r.ahead == null ? t.dim : r.ahead ? t.ansi2 : t.muted).child(tracking))));
       if (!r.open) return;
       if (!r.count) list.child(note('✓ No uncommitted changes', t.dim).pl(24));
       for (const group of ['Conflict','Staged','Unstaged','Untracked']) {
@@ -144,7 +151,7 @@ export default class WorkspaceChanges extends View {
       }
       if (r.limited) list.child(note('File list truncated', t.blocked));
       if (!r.ahead) return;
-      list.child(div().flex_none().pl(24).py(5).text_size(12).font_semibold().text_color(t.muted)
+      list.child(div().flex_none().pl(24).py(5).text_size(12).font_semibold().text_color(t.ansi2)
         .tooltip(`Compared with ${r.upstream} as of the last fetch`)
         .child(`↑ ${r.ahead} ${r.ahead === 1 ? 'commit' : 'commits'} to push`));
       const outgoing = r.outgoing;
@@ -153,7 +160,7 @@ export default class WorkspaceChanges extends View {
       if (!outgoing?.commits) return;
       for (const commit of outgoing.commits) {
         const subject = label(commit.subject);
-        list.child(fold(`${key}-${commit.sha}`, subject, commit.open, () => p.toggleCommit(r, commit))
+        list.child(fold(`${key}-${commit.sha}`, subject, commit.open, () => p.toggleCommit(r, commit), {subject:true})
           .pl(24).h(28).text_size(12).tooltip(`${subject}\n${commit.sha}`));
         if (!commit.open) continue;
         const details = commit.details;
@@ -171,16 +178,16 @@ export default class WorkspaceChanges extends View {
       addRepo(root);
       if (visible.length || clean.length) divider();
     }
-    visible.forEach(addRepo);
+    for (const repo of visible) addRepo(repo);
     if (clean.length) {
       list.child(fold('clean', `Clean · in sync (${clean.length})`, p.showClean, () => { p.showClean = !p.showClean; }));
-      if (p.showClean) clean.forEach(addRepo);
+      if (p.showClean) for (const repo of clean) addRepo(repo);
     }
     if (p.repos.some(r => r.common) && !p.repos.some(r => r.loading)) {
       if (root) divider();
       list.child(fold('trees', 'Other worktrees', p.showTrees, () => p.toggleTrees()));
       if (p.showTrees) {
-        p.trees.forEach(addRepo);
+        for (const tree of p.trees) addRepo(tree, true);
         if (!p.trees.length) list.child(note(p.active ? 'Reading…' : 'No other worktrees', t.dim));
       }
     }

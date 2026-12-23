@@ -66,6 +66,17 @@ test('non-workspace follows the focused repo; alternate worktrees appear once pe
   assert.equal(q.next(), undefined);
 });
 
+test('worktree labels omit a repeated repo name but keep distinct names and paths', () => {
+  const p = load();
+  p.finish(p.next(), clean);
+  p.toggleTrees();
+  const linked = {...repo('api'), root:'/trees/api', path:'/trees/api'};
+  p.finish(p.next(), {repos:[repo('api'), linked, repo('api-next')]});
+  assert.deepEqual(p.trees.map(t => t.name), ['api', 'api / api-next']);
+  assert.equal(p.next().args.repo.root, '/trees/api');
+  assert.equal(p.next().args.repo.root, '/api-next');
+});
+
 test('automatic discovery follows cwd until resolved and explains missing workspaces', () => {
   const p = new Panel();
   p.sync(here('/first'));

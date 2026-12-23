@@ -155,7 +155,7 @@ export class Panel {
         for (const tree of result.repos ?? []) {
           if (tree.root && seen.has(tree.root)) continue;
           seen.add(tree.root);
-          tree.name = `${repo.name} / ${tree.name}`;
+          if (tree.name !== repo.name) tree.name = `${repo.name} / ${tree.name}`;
           this.trees.push(tree);
           this.inspect(tree, deadline);
         }
