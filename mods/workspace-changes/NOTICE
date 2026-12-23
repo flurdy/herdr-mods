@@ -1,0 +1,9 @@
+Workspace Changes
+
+The virtual patch view in main.js adapts the Changes mod from Herdr App
+0.1.21, distributed under the Apache License, Version 2.0 (see LICENSE).
+https://github.com/herdrdev/herdr-app/blob/v0.1.21/defaults/mods/changes/main.js
+
+Herdr Workbench adds a local Git reader, repository and worktree lists,
+commit and file navigation, workspace discovery and an optional Beads view.
+https://github.com/flurdy/herdr-workbench/tree/main/mods/workspace-changes

@@ -1,7 +1,8 @@
+// Adapted from Herdr App 0.1.21 Changes (Apache-2.0); adds workspace and commit browsing.
 import { View, div, svg } from 'gpui-kit';
 import { h_flex, v_flex, v_virtual_list, Scrollbar } from 'gpui-base';
 import { appHome, checking, exec, focused, layout, props, settings, shared, spaces, theme, window } from 'herdr';
-import { Panel, scope, sections } from './model.js';
+import { Panel, scope, sections, setupHint } from './model.js';
 import { BeadView } from './bead-view.js';
 
 function current() {
@@ -24,7 +25,7 @@ async function read(job) {
 
 const label = text => text.replace(/[\u0000-\u001f\u007f]/g, '�');
 const note = (text, color) => div().flex_none().px(10).py(6).text_size(12).text_color(color).child(text);
-const chevron = (open, t) => svg(`mods/workspace-chrome/chevron-${open ? 'down' : 'right'}.svg`)
+const chevron = (open, t) => svg(`mods/workspace-changes/chevron-${open ? 'down' : 'right'}.svg`)
   .size(11).flex_none().text_color(t.dim);
 
 function detail(t, preview) {
@@ -56,7 +57,7 @@ function detail(t, preview) {
 export default class WorkspaceChanges extends View {
   init(_props, cx) {
     this.panel = new Panel();
-    if (props()?.beads) this.beadView = new BeadView();
+    if (props()?.beads === true) this.beadView = new BeadView();
     // Herdr keeps hidden copies alive. Drop queued requests even if the last
     // visible render was for this Space and a later visit has the same ID.
     if (!checking()) cx.timer.every(500, () => {
@@ -90,6 +91,11 @@ export default class WorkspaceChanges extends View {
       p.focused = false;
     }
     p.sync(context, Boolean(requested));
+    if (!context && !checking()) {
+      const hint = spaces().some(s => s.active)
+        ? `Workspace Changes: ${setupHint(Boolean(this.beadView))}` : 'Open a local Space to get started.';
+      return note(hint, t.muted).w_full().whitespace_normal();
+    }
     this.pump(cx);
     const button = (key, text, selected, click, disabled = false) => h_flex().id(key).h(26).px(6).rounded(6).items_center()
       .role('button').accessibility_label(text).disabled(disabled)

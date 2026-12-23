@@ -1,12 +1,42 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Panel, scope, sections } from '../mods/workspace-changes/model.js';
+import {readFileSync} from 'node:fs';
+import { Panel, scope, sections, setupHint } from '../mods/workspace-changes/model.js';
 
 const space = { id: 'A', folder: '/desk', machine: null };
-const layout = { id: 'panel', children: [{ id: 'panel-body', active: 'changes' }] };
+const changes = {id:'changes', type:'block', content:{mod:'workspace-changes', props:{bare:true}}};
+const body = {id:'panel-body', type:'stack', active:'changes', children:[changes]};
+const layout = {id:'panel', children:[body]};
 const here = (cwd = '/api', s = space) => scope(layout, true, s, {cwd});
 const repo = name => ({name, root: '/' + name, path: '/desk/repos/' + name});
 const clean = {count: 0, files: [], branch: 'main', ahead: 0, behind: 0, common: '/api/.git'};
+
+test('standalone Changes needs no other Workbench mod; misplaced and hidden panels never read', () => {
+  assert.equal(here().beads, false);
+  const check = tree => scope(tree, true, space, {cwd:'/api'});
+  for (const tree of [changes, {id:'panel',children:[]},
+    {...layout, children:[{...body,children:[{...changes,hidden:true}]}]},
+    {...layout, children:[{...body,children:[{...changes,content:{mod:'changes'}}]}]},
+    {type:'stack',active:'other',children:[layout]}]) {
+    assert.equal(check(tree), null);
+  }
+  assert.match(setupHint(false), /panel.*panel-body.*changes/);
+  assert.match(setupHint(true), /panel.*panel-body.*beads/);
+});
+
+test('Workbench routes only the selected copy to the right reader', () => {
+  const tree = JSON.parse(readFileSync(new URL('../layouts/workbench.json',import.meta.url)));
+  const nodes = n => [n, ...(n.children ?? []).flatMap(nodes)];
+  const panel = nodes(tree).find(n => n.id === 'panel');
+  panel.hidden = false;
+  const stack = panel.children.find(n => n.id === 'panel-body');
+  for (const child of stack.children) {
+    stack.active = child.id;
+    for (const beads of [false,true]) {
+      assert.equal(Boolean(scope(tree,true,space,null,beads)),child.id === (beads ? 'beads' : 'changes'));
+    }
+  }
+});
 
 function load(names = ['api']) {
   const p = new Panel();

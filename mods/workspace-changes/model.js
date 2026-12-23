@@ -1,17 +1,26 @@
-// A Space's launch directory is stable even when its terminals cd into sibling checkouts.
 function node(tree, id) {
   if (!tree || tree.hidden) return null;
   if (tree.id === id) return tree;
   for (const child of tree.children ?? []) {
+    if (tree.type === 'stack' && tree.active !== child.id) continue;
     const found = node(child, id);
     if (found) return found;
   }
   return null;
 }
 
+export function setupHint(beads) {
+  return `In a copy of the main layout, use panel → panel-body → ${beads ? 'beads' : 'changes'} for this block. ` +
+    (beads ? 'Set props.beads to true.' : 'Change only the Changes block’s mod to workspace-changes.');
+}
+
 export function scope(layout, visible, space, focus, beads = false) {
-  const active = node(node(layout, 'panel'), 'panel-body')?.active;
-  if (!visible || !space || active !== (beads ? 'beads' : 'changes')) return null;
+  if (!visible || !space) return null;
+  const body = node(node(layout, 'panel'), 'panel-body');
+  const id = beads ? 'beads' : 'changes';
+  if (body?.type !== 'stack' || body.active !== id) return null;
+  const block = body.children?.find(child => child.id === id && !child.hidden);
+  if (block?.content?.mod !== 'workspace-changes' || (block.content.props?.beads === true) !== beads) return null;
   const remote = Boolean(space.machine || focus?.terminal?.includes('/'));
   const folder = space.folder || '';
   return { key: JSON.stringify([space.id, space.machine, folder, remote]), remote, folder, cwd: focus?.cwd || folder, beads };

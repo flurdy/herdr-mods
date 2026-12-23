@@ -1,9 +1,10 @@
 .DEFAULT_GOAL := help
 INSTALL_TARGETS := apply-plan apply verify-apply update-plan update changes-plan enable-changes panels-plan enable-panels spaces-plan enable-spaces usage-plan enable-usage usage-config-plan configure-usage
-.PHONY: help test check workbench-plan migrate-workbench $(INSTALL_TARGETS)
+.PHONY: help test check package-changes workbench-plan migrate-workbench $(INSTALL_TARGETS)
 
 help:
 	@echo "check         Test bookmarks, installer and mod loading in isolation"
+	@echo "package-changes  Stage Workspace Changes in a fresh .artifacts folder; no upload"
 	@echo "apply-plan    Preview missing links as apply-plan/v1 JSON"
 	@echo "apply         Link missing mods and layout; never overwrite"
 	@echo "verify-apply  Verify runtime files without changing Herdr"
@@ -28,6 +29,9 @@ test:
 
 check: test
 	@python3 -B scripts/install.py check
+
+package-changes:
+	@python3 -B scripts/package_changes.py
 
 workbench-plan migrate-workbench:
 	@python3 -B -m scripts.workbench $@

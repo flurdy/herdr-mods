@@ -54,7 +54,7 @@ function inspector(t, panel) {
   const fold = (key, name, open, toggle) => h_flex().id(key).flex_none().h(30).gap(6).items_center()
     .role('button').accessibility_label(name).cursor_pointer().hover(s => s.bg(t.hover))
     .on_click((_,cx) => { toggle(); cx.notify(); })
-    .child(svg(`mods/workspace-chrome/chevron-${open ? 'down' : 'right'}.svg`).size(11).text_color(t.muted))
+    .child(svg(`mods/workspace-changes/chevron-${open ? 'down' : 'right'}.svg`).size(11).text_color(t.muted))
     .child(div().font_semibold().child(name));
   const state = detail.status && detail.status !== 'open' ? words(detail.status) : item.group;
   body.child(paragraph(item.title).font_semibold().text_size(13))
@@ -161,7 +161,7 @@ export class BeadView {
           if (open) this.folded.add(key); else this.folded.delete(key);
           cx.notify();
         })
-        .child(svg(`mods/workspace-chrome/chevron-${open ? 'down' : 'right'}.svg`).size(11).text_color(t.muted))
+        .child(svg(`mods/workspace-changes/chevron-${open ? 'down' : 'right'}.svg`).size(11).text_color(t.muted))
         .child(div().font_semibold().text_size(14).child(label))
         .child(div().rounded(5).px(5).py(1).bg(t.raised).text_size(11).text_color(t.muted).child(String(rows.length))));
       if (open) rows.forEach((item,i) => {

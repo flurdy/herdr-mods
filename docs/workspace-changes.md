@@ -38,6 +38,12 @@ For trusted local checkouts only. The mod runs its bundled `workspace_git.py` wi
 
 Two reader requests at a time, three seconds per Git call and a ten-second scan budget. Hiding the panel or switching Spaces drops queued work and ignores late results; running reads can finish. Each Git result or file is limited to 2 MiB, with up to 500 changed paths per list and 1,500 preview lines. Binary, unreadable, timed-out or truncated data is not a complete review.
 
+## Standalone package
+
+[The recipe](../gallery/workspace-changes/RECIPE.md) describes installing this mod in a copy of stock Herdr `main`, its commands and read boundaries. `make package-changes` stages a fresh, self-contained review copy under `.artifacts/`: one mod folder, the recipe and a preview from a fictional checkout. It does not install, publish or upload anything.
+
+The tracked mod folder is the single source for both Workbench and the export. After changing it, regenerate the package and check its contents and preview before proposing a separate gallery publication. The repository must not be tagged `herdr-mod` while it contains the whole Workbench layout: gallery publication needs a separately reviewed destination and approval.
+
 ## Existing installations
 
 [Refresh standalone copies](guide.md#upgrading) with `make update-plan` and `make update`. The new reader removes the old nested Beads view; a two-panel layout needs the following opt-in to show Beads again.

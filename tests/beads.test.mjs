@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {Panel, beadSections, scope} from '../mods/workspace-changes/model.js';
 
-const layout = {id:'panel',children:[{id:'panel-body',active:'beads'}]};
+const panel = active => ({id:'panel',children:[{id:'panel-body',type:'stack',active,
+  children:['beads','changes'].map(id => ({id,content:{mod:'workspace-changes',props:{beads:id==='beads'}}}))}]});
+const layout = panel('beads');
 const here = (id = 'a', machine = null) => scope(layout,true,{id,machine,folder:'/desk'},{cwd:'/api'},true);
 
 test('only the selected stack child reads, including on Files and when closed', () => {
   for (const active of ['files','changes','beads']) {
-    const tree = {id:'panel',children:[{id:'panel-body',active}]};
+    const tree = panel(active);
     for (const beads of [false,true]) {
       assert.equal(Boolean(scope(tree,true,{id:'a'},null,beads)),active === (beads ? 'beads' : 'changes'));
       assert.equal(scope(tree,false,{id:'a'},null,beads),null);
