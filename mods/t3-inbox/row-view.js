@@ -198,8 +198,15 @@ export function inboxRowView(view, t, model, actions, drag) {
   const slim = (a, ghost) => {
     const on = viewing(a), over = !dragging && !view.sweep?.moved && (view.hovered === a.address || within(view, [`slim-${a.address}`, `wake-${a.address}`, `unsettle-${a.address}`])), bright = on || over || ghost || swept(a);
     const napping = hidden(a), undoId = `${napping ? "wake" : "unsettle"}-${a.address}`, undoLabel = napping ? "Wake agent" : "Un-settle";
-    // As T3's settled rows: its project's mark, not its program's.
     const mark = avatar(a.space, a.space_name, 16);
+    const pic = !napping && !ghost && !swept(a) && programIcon(a.program, 12, t.muted);
+    const label = div().min_w(0).truncate().when(on, (el) => el.font_medium())
+      .text_color(bright ? t.foreground : t.muted).child(title(a));
+    // Fit the title at its natural width first. If the icon wraps, clip that second line entirely.
+    const middle = !pic ? label.flex_1() : h_flex().flex_1().min_w(0).h(SLIM)
+      .flex_wrap().content_start().overflow_hidden().items_center().gap(8)
+      .child(h_flex().h(SLIM).flex_auto().min_w(0).items_center().child(label.flex_initial()))
+      .child(div().flex_none().opacity(a.program.tint ? 1 : 0.6).child(pic));
     const undo = h_flex().id(undoId).h(24).px(6).flex_none().items_center().justify_center().rounded(6)
       .opacity(over ? 1 : 0).transition("opacity", MOTION)
       // Faded out it's no button: a click there is the row's.
@@ -222,7 +229,7 @@ export function inboxRowView(view, t, model, actions, drag) {
       .when(on, (el) => el.bg(t.selected))
       .when(!on && !ghost && !dragging && !view.sweep?.moved, (el) => el.hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)))
       .child(h_flex().id(`slim-mark-${a.address}`).size(16).flex_none().items_center().justify_center().opacity(bright ? 1 : 0.4).transition("opacity", MOTION).child(ghost ? mark : tipMark(view, t, `slim-space-${a.address}`, a.space_name, mark, { delay })))
-      .child(div().flex_1().min_w(0).truncate().when(on, (el) => el.font_medium()).text_color(bright ? t.foreground : t.muted).child(title(a)))
+      .child(middle)
       .child(ghost ? (verb ? badge(verb) : div()) : swept(a) ? badge(view.sweep.action === "unsnooze" ? "wake" : "unsettle")
         // T3's corner: the time fades out on hover as the undo arrow fades in over it.
         : h_flex().id(`slim-corner-${a.address}`).relative().h(24).min_w(32).flex_none().items_center().justify_end()
