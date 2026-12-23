@@ -28,7 +28,7 @@ export function beadSections(stores, {repo, machine} = {}) {
         if (repo && repo !== store.name && !item.projects?.includes(repo)) continue;
         if (machine && item.machines?.length && !item.machines.includes(machine)) continue;
         const group = key === 'ready' && item.priority === 4 ? 'backlog' : key;
-        rows[group].push({...item, store:store.name, root:store.root,
+        rows[group].push({...item, group:groups[group], store:store.name, root:store.root,
           key:JSON.stringify([group,store.root,item.id])});
       }
     }
@@ -154,13 +154,13 @@ export class Panel {
   }
 
   toggleBead(item) {
-    this.queue = this.queue.filter(job => job.action !== 'description');
+    this.queue = this.queue.filter(job => job.action !== 'detail');
     if (!item || this.expanded?.key === item.key) {
       this.expanded = null;
       return;
     }
-    const selected = this.expanded = {key:item.key, loading:true};
-    this.add('description', {root:item.root, issue:item.id}, result => {
+    const selected = this.expanded = {item, key:item.key, serial:++this.serial, loading:true};
+    this.add('detail', {root:item.root, issue:item.id}, result => {
       if (this.expanded === selected) Object.assign(selected, result, {loading:false});
     });
   }

@@ -12,7 +12,7 @@ function current() {
 async function read(job) {
   const budget = job.deadline - Date.now();
   if (budget <= 0) return {error:'Refresh timed out'};
-  const beads = ['stores','issues','description'].includes(job.action);
+  const beads = ['stores','issues','detail'].includes(job.action);
   const script = `${appHome()}/mods/workspace-changes/${beads ? 'beads' : 'workspace_git'}.py`;
   try {
     const result = await exec('python3', ['-IB', script, job.action, JSON.stringify(job.args), String(budget)],

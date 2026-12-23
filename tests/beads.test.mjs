@@ -26,26 +26,29 @@ test('filter by project and machine, with unrestricted tasks included and backlo
   assert.deepEqual(ids({repo:'api'}), [[],['a'],[],[],[]]);
 });
 
-test('descriptions are lazy and exact to the owning store and visit', () => {
+test('detail selection is immediate, lazy and exact to the owning store and visit', () => {
   const p = new Panel();
   p.sync(here());
   p.finish(p.next(),{stores:stores().slice(0,2)});
   for (let i=0;i<2;i++) p.finish(p.next(),{ready:[{id:'same',priority:1}]});
   const [a,b] = beadSections(p.stores)[1].rows;
   assert.equal(p.next(),undefined);
-  p.toggleBead(a,'ready');
+  p.toggleBead(a);
+  assert.equal(p.expanded.item.store,'workspace');
+  assert.equal(p.expanded.item.id,'same');
   const first=p.next();
-  assert.equal(first.action,'description');
+  assert.equal(first.action,'detail');
   assert.deepEqual(first.args,{root:'/workspace',issue:'same'});
-  p.toggleBead(b,'ready');
+  p.toggleBead(b);
+  assert.equal(p.expanded.item.store,'api');
   const second=p.next();
   assert.equal(second.args.root,'/api');
   p.finish(second,{description:'correct'});
   p.finish(first,{description:'wrong'});
   assert.equal(p.expanded.description,'correct');
-  p.toggleBead(b,'ready');
+  p.toggleBead(b);
   assert.equal(p.expanded,null);
-  p.toggleBead(a,'ready');
+  p.toggleBead(a);
   const late=p.next();
   p.sync(null);
   p.finish(late,{description:'late'});

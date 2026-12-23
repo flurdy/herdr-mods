@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 
@@ -177,7 +178,25 @@ def check_local(root):
                     raise Unavailable("Check local Beads routing")
 
 
-def description(deadline, root, issue):
+def display_date(value, *, clock=False):
+    if not value:
+        return ""
+    try:
+        # Python 3.10 needs an explicit offset instead of Z.
+        if value.endswith("Z"):
+            value = value[:-1] + "+00:00"
+        local = datetime.fromisoformat(value).astimezone()
+        return local.strftime("%d %b %Y · %H:%M" if clock else "%d %b %Y").lstrip("0")
+    except (ValueError, OverflowError):
+        return "Unknown date"
+
+
+def clipped(value, limit=4000):
+    text = (value or "").strip()
+    return text[:limit] + ("…" if len(text) > limit else "")
+
+
+def detail(deadline, root, issue):
     path = Path(root)
     check_local(path)
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", issue):
@@ -196,13 +215,48 @@ def description(deadline, root, issue):
             "--flat",
             f"--id={issue}",
             "--limit=2",
+            "--include-comments",
         ],
         deadline,
     )
     if not isinstance(rows, list) or len(rows) != 1 or rows[0].get("id") != issue:
         raise Unavailable("Bead changed · refresh")
-    body = (rows[0].get("description") or "").strip()
-    return {"description": body[:4000] + ("…" if len(body) > 4000 else "")}
+    row = rows[0]
+    comments = row.get("comments") or []
+    if not isinstance(comments, list) or any(
+        c.get("issue_id", issue) != issue for c in comments
+    ):
+        raise Unavailable("Comments changed · refresh")
+    entries = []
+    for comment in comments[-25:]:
+        text = clipped(comment.get("text"), 2000)
+        # Claim attribution includes local paths and session identifiers.
+        if re.match(r"agent-claim:v1(?:\s|$)", text):
+            text = "Claimed by an agent"
+        entries.append(
+            {
+                "author": clipped(comment.get("author"), 100),
+                "date": display_date(comment.get("created_at"), clock=True),
+                "text": text,
+            }
+        )
+    return {
+        "description": clipped(row.get("description")),
+        "acceptance": clipped(row.get("acceptance_criteria")),
+        "labels": [
+            label
+            for label in row.get("labels") or []
+            if not label.lower().startswith("run-on:")
+        ],
+        "type": row.get("issue_type") or "",
+        "status": row.get("status") or "",
+        "created": display_date(row.get("created_at")),
+        "updated": display_date(row.get("updated_at")),
+        "deferred": display_date(row.get("defer_until")),
+        "due": display_date(row.get("due_at")),
+        "comments": entries,
+        "commentCount": max(len(comments), int(row.get("comment_count") or 0)),
+    }
 
 
 def issues(deadline, root, projects=()):
@@ -260,9 +314,7 @@ def issues(deadline, root, projects=()):
 if __name__ == "__main__":
     try:
         deadline = time.monotonic() + min(7, float(sys.argv[3]) / 1000)
-        action = {"stores": stores, "issues": issues, "description": description}[
-            sys.argv[1]
-        ]
+        action = {"stores": stores, "issues": issues, "detail": detail}[sys.argv[1]]
         result = action(deadline, **json.loads(sys.argv[2]))
     except Unavailable as exc:
         result = {"error": str(exc)}

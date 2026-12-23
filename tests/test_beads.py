@@ -39,8 +39,17 @@ assert '--readonly' in args and '--sandbox' in args and '--json' in args
 assert 'list' in args or 'blocked' in args
 if 'blocked' in args and Path('fail').exists():
     sys.exit('schema version mismatch: private detail')
+row = {'id':'a-1','priority':1,'title':'One','description':'private','labels':['web','Run-On:Desk','run-on:laptop']}
+if '--include-comments' in args:
+    assert '--id=a-1' in args or '--id=b-1' in args
+    row.update(issue_type='feature',status='open',created_at='2026-12-18T12:00:00Z',
+               acceptance_criteria='Works offline',comment_count=2,comments=[
+               {'issue_id':'a-1','author':'Reviewer','created_at':'2026-12-20T10:32:00Z','text':'Looks good'},
+               {'issue_id':'a-1','text':'agent-claim:v1 {"session_id":"private runtime metadata"}'+chr(10)+'metadata'}])
+    if Path('wrong-comment').exists(): row['comments'][0]['issue_id']='other'
+    if Path('omitted').exists(): row.pop('comments')
 if Path('bad').exists(): print('{}')
-else: print(json.dumps([{'id':'a-1','priority':1,'title':'One','description':'private','labels':['web','Run-On:Desk','run-on:laptop']}]))
+else: print(json.dumps([row]))
 """)
         bd.chmod(0o700)
 
@@ -126,17 +135,33 @@ print(json.dumps(dict(workspace=not Path('invalid').exists(), stores=[
         self.assertEqual(sum("--ready" in c for c in calls), 1)
         self.assertTrue(all("--limit=0" in c for c in calls if "list" in c))
 
-    def test_filter_labels_and_exact_description(self):
+    def test_filter_labels_and_exact_detail(self):
         root = str(self.api)
         item = self.read("issues", root=root, projects=["web", "other"])["ready"][0]
         self.assertEqual(item["machines"], ["desk", "laptop"])
         self.assertEqual(item["projects"], ["web"])
-        self.assertEqual(
-            self.read("description", root=root, issue="a-1"), {"description": "private"}
-        )
+        self.assertNotIn("--include-comments", self.log.read_text())
+        detail = self.read("detail", root=root, issue="a-1")
+        self.assertEqual(detail["description"], "private")
+        self.assertEqual(detail["labels"], ["web"])
+        self.assertEqual(detail["type"], "feature")
+        self.assertEqual(detail["acceptance"], "Works offline")
+        self.assertTrue(detail["created"])
+        self.assertEqual(detail["comments"][0]["author"], "Reviewer")
+        self.assertTrue(detail["comments"][0]["date"])
+        self.assertEqual(detail["comments"][0]["text"], "Looks good")
+        self.assertNotIn("private runtime", str(detail))
         self.assertIn("--id=a-1", json.loads(self.log.read_text().splitlines()[-1]))
-        self.assertIn("error", self.read("description", root=root, issue="b-1"))
-        self.assertIn("error", self.read("description", root=root, issue="a-1,b-1"))
+        self.assertIn("error", self.read("detail", root=root, issue="b-1"))
+        self.assertIn("error", self.read("detail", root=root, issue="a-1,b-1"))
+
+    def test_comment_boundaries_and_missing_bodies(self):
+        (self.api / "wrong-comment").touch()
+        self.assertIn("error", self.read("detail", root=str(self.api), issue="a-1"))
+        (self.api / "omitted").touch()
+        detail = self.read("detail", root=str(self.api), issue="a-1")
+        self.assertEqual(detail["commentCount"], 2)
+        self.assertEqual(detail["comments"], [])
 
     def test_no_partial_store_or_raw_errors(self):
         (self.api / "fail").touch()
