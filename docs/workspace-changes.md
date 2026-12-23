@@ -1,6 +1,6 @@
 # Workspace Changes
 
-Open **Changes** beside **Files** in `inbox-trial`. This is a local reader, not a staging or commit UI. The shipped Changes mod and other layouts are untouched.
+In `inbox-trial`, **Files**, **Changes** and **Beads** share one right panel. Click the active button again to close it. Workspace Tabs remembers that choice per Space, independently of the shipped tab bar. The buttons shrink to icons and eventually hide to leave room for a terminal tab. The welcome-screen choice and other layouts are untouched.
 
 - **Workspace** prefers `workspace.json` in the Space's starting folder. Otherwise it checks the focused terminal's directory and its parents, looking along the logical path before resolving links. Once found, the panel remembers the workspace for that Space in memory so switching to a registered sibling checkout keeps the same view. It never searches neighbouring directories. If the terminal started directly in a physical sibling, visit the workspace root in that Space first.
 - **Focused** follows the active terminal's Git top level. With no manifest the panel falls back to Focused and dims Workspace. Hover Workspace for the reason or the detected root. A malformed manifest reports an error; Focused is still available. Refresh rechecks discovery.
@@ -12,12 +12,13 @@ Open **Changes** beside **Files** in `inbox-trial`. This is a local reader, not 
 
 ## Beads
 
-Choose **Changes → Beads**. The existing Changes button opens and closes the panel. Herdr remembers Files, Changes or closed per Space; this mod remembers whether that Space was viewing Beads. **Workspace**, **Focused** or a sidebar Git arrow returns to Git. No new key binding or layout is required.
+Choose **Beads** directly. **In progress** and **Ready** start open. **Blocked**, **Deferred** and **Backlog** (unblocked P4 work) start folded. A deferred bead can also be blocked. This is a status view, not a picker.
 
-- Expand **In progress**, **Ready**, **Blocked** or **Deferred**. Each row shows priority, owning store and ID. Hover for the full displayed title. This is a status view for all machines and priorities, not a picker. A deferred bead can also be blocked. A failed store gets a warning instead of partial rows; other stores remain visible.
+- Titles get up to two lines. Hover for the ID and title; click to expand the title and read a plain-text description (up to 4,000 characters), fetched on demand from the owning store. Click again to close it.
+- **Filter** narrows the snapshot by owning repository or registered repository label and by `run-on:` machine label. A machine includes unrestricted work. **Clear** restores all rows. Failed stores keep their warning even when filtering.
 - The starting folder's project wins over a terminal that has moved elsewhere. Without a project there, the reader follows the focused directory, remembering a workspace only for validated members. No store means an empty view. No neighbouring directory search or remote Space access.
 - Requires Python 3.10+ and `bd` with `--readonly`, `--sandbox` and `list --brief` (tested on 1.4.1). Workspaces also need the shared `~/.agents/skills/next/scripts/next-select stores` resolver. It validates the workspace and identifies independent stores; workspace-owned members use the root once. Invalid workspaces never silently fall back to a partial local list.
-- Use trusted local embedded or local server Dolt stores, without redirects or custom routing. `beads.py` only issues read-only, sandboxed `list` and `blocked` queries. It does not start a server, migrate, claim, wake deferred work or sync. Raw errors and issue bodies are not displayed.
+- Use trusted local embedded or local server Dolt stores, without redirects or custom routing. `beads.py` only issues read-only, sandboxed `list` and `blocked` queries. It does not start a server, migrate, claim, wake deferred work or sync. No raw command errors, comments or attachments are shown.
 - **↻** refreshes manually. There is no polling. At most two jobs run at a time, with four queries per store, four seconds per command, seven seconds per job and a 15-second scan budget. Hiding the view drops queued jobs; running jobs can finish. Results over 2 MiB per query or 500 rows per group per store report an error.
 
 ## Space arrows
@@ -36,6 +37,10 @@ Two reader requests at a time, three seconds per Git call and a ten-second scan 
 
 ## Existing installations
 
-`make changes-plan` is read-only. `make enable-changes` is for a matching **standalone** layout; it preserves the local bookmark seed and does not select a layout or change keys. It copies the mod if absent and backs up the original layout under `.herdr-mods-backup/changes-*/layouts/` in the app home. Restoring that file brings back the stock panel. A linked layout already tracks this checkout: review `make apply-plan` for missing links instead.
+Refresh standalone copies with `make update-plan` and `make update`. The new reader removes the old nested Beads view; a two-panel layout needs the following opt-in to show Beads again.
+
+`make panels-plan` previews the upgrade. `make enable-panels` installs `workspace-tabs` if missing, backs up a matching standalone layout under `.herdr-mods-backup/panels-*/layouts/`, then replaces the tab bar reference and appends the Beads block. The layout ID, panel dimensions, personal seed, keys, global panel preferences and original tab bar data are unchanged. The new tab bar starts with the visible layout choice and builds its own per-Space memory. Restore the backed-up layout and previous standalone mod files to roll back.
+
+For older installations still using stock Changes, upgrade that block first. `make changes-plan` is read-only. `make enable-changes` is for a matching **standalone** layout; it preserves the local bookmark seed and does not select a layout or change keys. It copies the mod if absent and backs up the original layout under `.herdr-mods-backup/changes-*/layouts/` in the app home. Restoring that file brings back the stock panel. A linked layout already tracks this checkout: review `make apply-plan` for missing links instead.
 
 `make check` tests disposable Git repositories, UI state and mod loading. For interactive verification open a trusted workspace, inspect staged and unstaged versions of the same file, switch Spaces mid-read, then toggle Files and Changes. Check that the selected terminal, bookmarks and keyboard bindings are unchanged.

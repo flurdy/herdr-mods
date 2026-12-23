@@ -75,7 +75,12 @@ def workspace(root, deadline):
             stores.append({"name": name, "error": row["error"] or "Store unavailable"})
         elif row.get("owner") != "workspace":
             stores.append({"name": name, "root": row["directory"]})
-    return {"stores": stores, "anchor": str(root), "members": members}
+    return {
+        "stores": stores,
+        "anchor": str(root),
+        "members": members,
+        "projects": [s["repository"] for s in data["stores"][1:]],
+    }
 
 
 def locate(path):
@@ -172,7 +177,35 @@ def check_local(root):
                     raise Unavailable("Check local Beads routing")
 
 
-def issues(deadline, root):
+def description(deadline, root, issue):
+    path = Path(root)
+    check_local(path)
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", issue):
+        raise Unavailable("Unsupported bead ID")
+    rows = query(
+        path,
+        [
+            "bd",
+            "-C",
+            root,
+            "--readonly",
+            "--sandbox",
+            "--json",
+            "list",
+            "--all",
+            "--flat",
+            f"--id={issue}",
+            "--limit=2",
+        ],
+        deadline,
+    )
+    if not isinstance(rows, list) or len(rows) != 1 or rows[0].get("id") != issue:
+        raise Unavailable("Bead changed · refresh")
+    body = (rows[0].get("description") or "").strip()
+    return {"description": body[:4000] + ("…" if len(body) > 4000 else "")}
+
+
+def issues(deadline, root, projects=()):
     path = Path(root)
     check_local(path)
     result = {}
@@ -203,9 +236,19 @@ def issues(deadline, root):
                 isinstance(row.get(k), str) and row[k].strip() for k in ("id", "title")
             ):
                 raise Unavailable("Invalid Beads row")
+            labels = row.get("labels") or []
+            machines = {
+                label.lower()[7:]
+                for label in labels
+                if re.fullmatch(
+                    r"run-on:[a-z0-9]+(?:-[a-z0-9]+)*", label, re.IGNORECASE
+                )
+            }
             result[group].append(
                 {
-                    "id": row["id"][:100],
+                    "id": row["id"],
+                    "projects": sorted(set(projects).intersection(labels)),
+                    "machines": sorted(machines),
                     "title": row["title"][:300],
                     "priority": int(row["priority"]),
                     "until": str(row.get("defer_until") or "")[:32],
@@ -217,7 +260,9 @@ def issues(deadline, root):
 if __name__ == "__main__":
     try:
         deadline = time.monotonic() + min(7, float(sys.argv[3]) / 1000)
-        action = {"stores": stores, "issues": issues}[sys.argv[1]]
+        action = {"stores": stores, "issues": issues, "description": description}[
+            sys.argv[1]
+        ]
         result = action(deadline, **json.loads(sys.argv[2]))
     except Unavailable as exc:
         result = {"error": str(exc)}

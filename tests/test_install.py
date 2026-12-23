@@ -8,10 +8,24 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MODS = ("project-spaces", "t3-inbox", "huntaway-inbox", "workspace-changes")
+MODS = (
+    "project-spaces",
+    "t3-inbox",
+    "huntaway-inbox",
+    "workspace-tabs",
+    "workspace-changes",
+)
 LAYOUT = Path("layouts/inbox-trial.json")
 BACKUPS = ".herdr-mods-backup"
 INBOX = Path("mods/t3-inbox")
+
+
+def two_panel_layout():
+    layout = json.loads((ROOT / LAYOUT).read_text())
+    tabs, body = layout["children"][1]["children"][:2]
+    tabs["content"]["mod"] = "sheet-tabs"
+    body["children"][1]["children"][1]["children"][0]["children"].pop()
+    return json.dumps(layout)
 
 
 class Installation(unittest.TestCase):
@@ -46,7 +60,7 @@ class Installation(unittest.TestCase):
         plan = json.loads(raw)
         self.assertEqual(plan["schemaVersion"], "apply-plan/v1")
         self.assertEqual(plan["installer"], "herdr-mods")
-        self.assertEqual(len(plan["operations"]), 5)
+        self.assertEqual(len(plan["operations"]), len(MODS) + 1)
         self.assertFalse(any((self.home / "mods").iterdir()))
         digest = hashlib.sha256(raw).hexdigest()
         self.make("apply", f"EXPECT_PLAN_SHA256={digest}")
@@ -78,12 +92,49 @@ class Installation(unittest.TestCase):
         self.assertEqual(json.loads(dest.read_text()), layout)
         self.assertFalse(any((self.home / "mods").iterdir()))
 
+    def test_standalone_panels_upgrade_preserves_choices_and_backups(self):
+        dest = self.home / LAYOUT
+        layout = json.loads((ROOT / LAYOUT).read_text())
+        layout["cloned_from"]["name"] = "main-spaces"
+        layout["children"][0]["children"][1]["children"][0]["content"]["props"][
+            "initialProject"
+        ] = {"dir": "/example"}
+        expected = json.loads(json.dumps(layout))
+        tabs, body = layout["children"][1]["children"][:2]
+        self.assertEqual(tabs["content"]["mod"], "workspace-tabs")
+        tabs["content"]["mod"] = "sheet-tabs"
+        stack = body["children"][1]["children"][1]["children"][0]
+        self.assertEqual(
+            [c["id"] for c in stack["children"]], ["files", "changes", "beads"]
+        )
+        self.assertTrue(stack["children"].pop()["content"]["props"]["beads"])
+        original = json.dumps(layout)
+        dest.write_text(original)
+        for name in MODS:
+            if name != "workspace-tabs":
+                shutil.copytree(ROOT / "mods" / name, self.home / "mods" / name)
+        shared = self.home / "shared.json"
+        shared.write_text('{"workspace.panels":["changes"]}')
+        keys = (self.home / "keys.json").read_bytes()
+        self.assertIn(b"workspace-tabs", self.make("panels-plan"))
+        self.assertFalse((self.home / BACKUPS).exists())
+        self.assertEqual(dest.read_text(), original)
+        self.make("enable-panels")
+        self.assertEqual(json.loads(dest.read_text()), expected)
+        self.assertEqual(shared.read_text(), '{"workspace.panels":["changes"]}')
+        self.assertEqual((self.home / "keys.json").read_bytes(), keys)
+        self.make("enable-panels")
+        (backup,) = (self.home / BACKUPS).iterdir()
+        self.assertEqual((backup / LAYOUT).read_text(), original)
+        self.make("verify-apply")
+        dest.write_text(original.replace("sheet-tabs", "unrelated"))
+        self.make("enable-panels", success=False)
+        self.assertIn("unrelated", dest.read_text())
+
     def test_workspace_changes_is_opt_in_for_existing_layout_copies(self):
         dest = self.home / LAYOUT
-        current = (
-            (ROOT / LAYOUT)
-            .read_text()
-            .replace('"name": "main"', '"name": "main-spaces"', 1)
+        current = two_panel_layout().replace(
+            '"name": "main"', '"name": "main-spaces"', 1
         )
         current = current.replace(
             '"part": "spaces"',
@@ -106,10 +157,8 @@ class Installation(unittest.TestCase):
 
     def test_changes_upgrade_installs_only_the_missing_standalone_mod(self):
         dest = self.home / LAYOUT
-        old = (
-            (ROOT / LAYOUT)
-            .read_text()
-            .replace('"mod": "workspace-changes"', '"mod": "changes"')
+        old = two_panel_layout().replace(
+            '"mod": "workspace-changes"', '"mod": "changes"'
         )
         dest.write_text(old)
         for name in MODS[:-1]:
@@ -120,9 +169,7 @@ class Installation(unittest.TestCase):
         self.assertFalse(mod.is_symlink())
         self.assertTrue((mod / "workspace_git.py").is_file())
         self.assertEqual((self.home / "keys.json").read_bytes(), keys)
-        self.assertEqual(
-            json.loads(dest.read_text()), json.loads((ROOT / LAYOUT).read_text())
-        )
+        self.assertEqual(json.loads(dest.read_text()), json.loads(two_panel_layout()))
         self.assertIn(b"Workspace Changes", self.make("verify-apply"))
         self.assertEqual(json.loads(self.make("apply-plan"))["operations"], [])
 
@@ -132,9 +179,7 @@ class Installation(unittest.TestCase):
         self.make("enable-changes", success=False)
         self.assertEqual(dest.read_text(), "{}")
         dest.write_text(
-            (ROOT / LAYOUT)
-            .read_text()
-            .replace('"mod": "workspace-changes"', '"mod": "changes"')
+            two_panel_layout().replace('"mod": "workspace-changes"', '"mod": "changes"')
         )
         (self.home / BACKUPS).symlink_to(self.home / "layouts")
         self.make("enable-changes", success=False)
@@ -236,7 +281,7 @@ class Installation(unittest.TestCase):
 
     def test_portable_layout_and_pins(self):
         pins = json.loads((ROOT / "upstream.json").read_text())
-        self.assertEqual(set(pins), set(MODS) - {"workspace-changes"})
+        self.assertEqual(set(pins), set(MODS) - {"workspace-changes", "workspace-tabs"})
         for pin in pins.values():
             self.assertRegex(pin["commit"], r"^[a-f0-9]{40}$")
         for name in MODS:

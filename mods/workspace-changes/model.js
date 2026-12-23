@@ -9,25 +9,32 @@ function node(tree, id) {
   return null;
 }
 
-export function scope(layout, visible, space, focus) {
-  if (!visible || !space || node(node(layout, 'panel'), 'panel-body')?.active !== 'changes') return null;
+export function scope(layout, visible, space, focus, beads = false) {
+  const active = node(node(layout, 'panel'), 'panel-body')?.active;
+  if (!visible || !space || active !== (beads ? 'beads' : 'changes')) return null;
   const remote = Boolean(space.machine || focus?.terminal?.includes('/'));
   const folder = space.folder || '';
-  return { key: JSON.stringify([space.id, space.machine, folder, remote]), remote, folder, cwd: focus?.cwd || folder };
+  return { key: JSON.stringify([space.id, space.machine, folder, remote]), remote, folder, cwd: focus?.cwd || folder, beads };
 }
 
-export function beadSections(stores) {
-  return [['in_progress','In progress'], ['ready','Ready'], ['blocked','Blocked'], ['deferred','Deferred']]
-    .map(([key,label]) => {
-      const rows = [];
-      for (const store of stores) {
-        const blocked = new Set((store.blocked ?? []).map(row => row.id));
-        for (const row of store[key] ?? []) {
-          if (key !== 'ready' || !blocked.has(row.id)) rows.push({...row,store:store.name});
-        }
+export function beadSections(stores, {repo, machine} = {}) {
+  const groups = {in_progress:'In progress', ready:'Ready', blocked:'Blocked', deferred:'Deferred', backlog:'Backlog'};
+  const rows = {in_progress:[], ready:[], blocked:[], deferred:[], backlog:[]};
+  for (const store of stores) {
+    const blocked = new Set((store.blocked ?? []).map(row => row.id));
+    for (const key of ['in_progress','ready','blocked','deferred']) {
+      for (const item of store[key] ?? []) {
+        if (key === 'ready' && blocked.has(item.id)) continue;
+        if (repo && repo !== store.name && !item.projects?.includes(repo)) continue;
+        if (machine && item.machines?.length && !item.machines.includes(machine)) continue;
+        const group = key === 'ready' && item.priority === 4 ? 'backlog' : key;
+        rows[group].push({...item, store:store.name, root:store.root,
+          key:JSON.stringify([group,store.root,item.id])});
       }
-      return {key,label,rows:rows.sort((a,b) => a.priority - b.priority)};
-    });
+    }
+  }
+  return Object.entries(groups).map(([key,label]) => ({key,label,
+    rows:rows[key].sort((a,b) => a.priority - b.priority)}));
 }
 
 function rank(row) {
@@ -84,6 +91,7 @@ export class Panel {
     this.queue = [];
     this.repos = [];
     this.stores = [];
+    this.expanded = null;
     this.trees = [];
     this.preview = null;
     this.showClean = this.showTrees = this.scanned = false;
@@ -100,7 +108,7 @@ export class Panel {
       const deadline = Date.now() + 15000;
       this.add('stores', {folder, cwd, remembered}, result => {
         if (result.error) { this.message = result.error; return; }
-        const {anchor, members, fixed, stores} = result;
+        const {anchor, members, fixed, stores, projects} = result;
         Object.assign(this.visit, {anchor, members, fixed});
         if (anchor) this.anchors.set(context.key, anchor);
         else this.anchors.delete(context.key);
@@ -109,7 +117,7 @@ export class Panel {
         for (const store of stores) {
           if (store.error) continue;
           store.loading = true;
-          this.add('issues', {root:store.root}, result => {
+          this.add('issues', {root:store.root, projects}, result => {
             Object.assign(store, result, {loading:false});
           }, deadline);
         }
@@ -143,6 +151,18 @@ export class Panel {
   finish(job, result) {
     this.active--;
     if (this.visit === job.visit) job.apply(result);
+  }
+
+  toggleBead(item) {
+    this.queue = this.queue.filter(job => job.action !== 'description');
+    if (!item || this.expanded?.key === item.key) {
+      this.expanded = null;
+      return;
+    }
+    const selected = this.expanded = {key:item.key, loading:true};
+    this.add('description', {root:item.root, issue:item.id}, result => {
+      if (this.expanded === selected) Object.assign(selected, result, {loading:false});
+    });
   }
 
   inspect(repo, deadline) {

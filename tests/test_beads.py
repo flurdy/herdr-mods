@@ -40,7 +40,7 @@ assert 'list' in args or 'blocked' in args
 if 'blocked' in args and Path('fail').exists():
     sys.exit('schema version mismatch: private detail')
 if Path('bad').exists(): print('{}')
-else: print(json.dumps([{'id':'a-1','priority':1,'title':'One','description':'private'}]))
+else: print(json.dumps([{'id':'a-1','priority':1,'title':'One','description':'private','labels':['web','Run-On:Desk','run-on:laptop']}]))
 """)
         bd.chmod(0o700)
 
@@ -85,6 +85,7 @@ print(json.dumps(dict(workspace=not Path('invalid').exists(), stores=[
         view = self.read("stores", folder=str(self.desk), cwd=str(self.api))
         self.assertEqual(view["anchor"], str(self.desk))
         self.assertTrue(view["fixed"])
+        self.assertIn("shared", view["projects"])
         self.assertEqual(
             [s["name"] for s in view["stores"]],
             ["workspace", "api", "broken", "absent"],
@@ -124,6 +125,18 @@ print(json.dumps(dict(workspace=not Path('invalid').exists(), stores=[
         self.assertEqual(sum("blocked" in c for c in calls), 1)
         self.assertEqual(sum("--ready" in c for c in calls), 1)
         self.assertTrue(all("--limit=0" in c for c in calls if "list" in c))
+
+    def test_filter_labels_and_exact_description(self):
+        root = str(self.api)
+        item = self.read("issues", root=root, projects=["web", "other"])["ready"][0]
+        self.assertEqual(item["machines"], ["desk", "laptop"])
+        self.assertEqual(item["projects"], ["web"])
+        self.assertEqual(
+            self.read("description", root=root, issue="a-1"), {"description": "private"}
+        )
+        self.assertIn("--id=a-1", json.loads(self.log.read_text().splitlines()[-1]))
+        self.assertIn("error", self.read("description", root=root, issue="b-1"))
+        self.assertIn("error", self.read("description", root=root, issue="a-1,b-1"))
 
     def test_no_partial_store_or_raw_errors(self):
         (self.api / "fail").touch()

@@ -12,29 +12,56 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MODS = ("project-spaces", "t3-inbox", "huntaway-inbox", "workspace-changes")
+MODS = (
+    "project-spaces",
+    "t3-inbox",
+    "huntaway-inbox",
+    "workspace-tabs",
+    "workspace-changes",
+)
 LAYOUT = Path("layouts/inbox-trial.json")
 GENERATED = {"gpui-kit.d.ts", "herdr.d.ts", "jsconfig.json"}
 BACKUPS = ".herdr-mods-backup"
 
 
-def upgraded_layout(original):
-    """Return an opt-in upgrade for the exact stock-panel variant, never a merge."""
+def nodes(node):
+    yield node
+    for child in node.get("children", []):
+        yield from nodes(child)
+
+
+def upgraded_layout(original, panels=False):
+    """Accept exact supported layouts; return only the requested upgrade."""
     layout = json.loads(original)
 
-    def nodes(node):
-        yield node
-        for child in node.get("children", []):
-            yield from nodes(child)
-
+    expected = json.loads((ROOT / LAYOUT).read_text())
+    target = {n["id"]: n for n in nodes(expected)}
     old = False
     for node in nodes(layout):
         if (
             node.get("id") == "changes"
             and node.get("content", {}).get("mod") == "changes"
         ):
+            if panels:
+                raise ValueError("Enable Workspace Changes before adding panel buttons")
             node["content"]["mod"] = "workspace-changes"
             old = True
+
+    # The two-panel variant used the shipped tab bar. Both differences must
+    # match as a pair; do not silently repair a partially edited layout.
+    pair = {n.get("id"): n for n in nodes(layout)}
+    if pair.get("tabs", {}).get("content") == {"mod": "sheet-tabs"}:
+        if panels:
+            pair["tabs"]["content"]["mod"] = "workspace-tabs"
+            if "panel-body" not in pair or not isinstance(
+                pair["panel-body"].get("children"), list
+            ):
+                raise ValueError("Missing panel stack")
+            pair["panel-body"]["children"].append(target["beads"])
+            old = True
+        else:
+            target["tabs"]["content"]["mod"] = "sheet-tabs"
+            target["panel-body"]["children"].remove(target["beads"])
 
     # The original local layout was cloned via main-spaces and seeded once.
     # Neither the intermediate clone nor the seed is required on a fresh host.
@@ -46,7 +73,7 @@ def upgraded_layout(original):
         content = node.get("content", {})
         if content.get("mod") == "project-spaces":
             content.get("props", {}).pop("initialProject", None)
-    if current != json.loads((ROOT / LAYOUT).read_text()):
+    if current != expected:
         raise ValueError(
             "Unexpected inbox-trial layout; refusing to overwrite personal edits"
         )
@@ -176,31 +203,47 @@ def update(home, write):
     print(f"Updated {len(changes)} file(s). Previous versions: {backup}")
 
 
-def enable_changes(home, write):
+def enable_panel(home, write, panels):
     document = plan(home)
     dest = home / LAYOUT
     if dest.is_symlink() or not dest.is_file():
         raise ValueError("Expected an existing standalone inbox-trial copy")
     original = dest.read_bytes()
-    layout = upgraded_layout(original)
-    mod = home / "mods/workspace-changes"
+    layout = upgraded_layout(original, panels)
+    name = "workspace-tabs" if panels else "workspace-changes"
+    prefix = "panels-" if panels else "changes-"
+    mod = home / "mods" / name
+    source = ROOT / "mods" / name
     if not mod.exists():
         print(f"Install standalone copy: {mod}")
     if layout:
         if (home / BACKUPS).is_symlink():
             raise ValueError("Refusing redirected backup folder")
-        print(f"Back up {dest} under {home / BACKUPS}; change only the Changes mod")
+        change = (
+            "replace the tabs reference and append Beads beside Files and Changes"
+            if panels
+            else "change only the Changes mod"
+        )
+        print(f"Back up {dest} under {home / BACKUPS}; {change}")
     elif mod.exists():
-        print("Workspace Changes already configured")
+        print(f"{name} already configured")
         return
+    if not write and not panels:
+        return
+    allowed = {str(mod)}
+    if (
+        not panels
+        and layout
+        and any(n.get("content") == {"mod": "sheet-tabs"} for n in nodes(layout))
+    ):
+        allowed.add(str(home / "mods/workspace-tabs"))
+    if any(op["path"] not in allowed for op in document["operations"]):
+        raise ValueError("Incomplete inbox-trial installation")
     if not write:
         return
-    if any(op["path"] != str(mod) for op in document["operations"]):
-        raise ValueError("Incomplete inbox-trial installation")
-    with tempfile.TemporaryDirectory(dir=home, prefix=".changes-") as scratch:
+    with tempfile.TemporaryDirectory(dir=home, prefix="." + prefix) as scratch:
         staged = Path(scratch)
         if not mod.exists():
-            source = ROOT / "mods/workspace-changes"
             shutil.copytree(
                 source, staged / "mod", ignore=shutil.ignore_patterns(*GENERATED)
             )
@@ -210,7 +253,7 @@ def enable_changes(home, write):
         if layout:
             backups = home / BACKUPS
             backups.mkdir(mode=0o700, exist_ok=True)
-            backup = Path(tempfile.mkdtemp(prefix="changes-", dir=backups)) / LAYOUT
+            backup = Path(tempfile.mkdtemp(prefix=prefix, dir=backups)) / LAYOUT
             backup.parent.mkdir(mode=0o700)
             backup.write_bytes(original)
             print(f"Previous layout: {backup}")
@@ -246,8 +289,10 @@ def main(action):
         check()
         return
     home = Path(os.environ.get("HERDR_APP_HOME", Path.home() / ".config/herdr-app"))
-    if action in ("changes-plan", "enable-changes"):
-        enable_changes(home, write=action == "enable-changes")
+    if action in ("changes-plan", "enable-changes", "panels-plan", "enable-panels"):
+        enable_panel(
+            home, write=action.startswith("enable-"), panels="panels" in action
+        )
         return
     if action in ("update-plan", "update"):
         update(home, write=action == "update")

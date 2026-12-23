@@ -297,7 +297,7 @@
           "id": "tabs",
           "type": "block",
           "content": {
-            "mod": "sheet-tabs"
+            "mod": "workspace-tabs"
           },
           "size": {
             "px": 46
@@ -386,6 +386,16 @@
                             "mod": "workspace-changes",
                             "props": {
                               "bare": true
+                            }
+                          }
+                        },
+                        {
+                          "id": "beads",
+                          "type": "block",
+                          "content": {
+                            "mod": "workspace-changes",
+                            "props": {
+                              "beads": true
                             }
                           }
                         }

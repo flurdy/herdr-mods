@@ -1,19 +1,18 @@
 import { View, div, svg } from 'gpui-kit';
 import { h_flex, v_flex, v_virtual_list, Scrollbar } from 'gpui-base';
-import { appHome, checking, exec, focused, layout, settings, shared, spaces, theme, window } from 'herdr';
-import { Panel, beadSections, scope, sections } from './model.js';
+import { appHome, checking, exec, focused, layout, props, settings, shared, spaces, theme, window } from 'herdr';
+import { Panel, scope, sections } from './model.js';
+import { BeadView } from './bead-view.js';
 
 function current() {
   if (checking()) return null;
-  const context = scope(layout(), window()?.visible, spaces().find(s => s.active), focused());
-  if (context) context.beads = localStorage.getItem(`beads:${context.key}`) === '1';
-  return context;
+  return scope(layout(), window()?.visible, spaces().find(s => s.active), focused(), props()?.beads === true);
 }
 
 async function read(job) {
   const budget = job.deadline - Date.now();
   if (budget <= 0) return {error:'Refresh timed out'};
-  const beads = job.action === 'stores' || job.action === 'issues';
+  const beads = ['stores','issues','description'].includes(job.action);
   const script = `${appHome()}/mods/workspace-changes/${beads ? 'beads' : 'workspace_git'}.py`;
   try {
     const result = await exec('python3', ['-IB', script, job.action, JSON.stringify(job.args), String(budget)],
@@ -54,48 +53,10 @@ function detail(t, preview) {
       .child(Scrollbar.vertical(id).viewport_from_layout().absolute().inset_0())));
 }
 
-function beadView(t, p, header, folded) {
-  const list = v_flex().id('bead-list').absolute().inset_0().overflow_y_scroll().p(6);
-  const loading = p.stores.some(s => s.loading);
-  const errors = p.stores.filter(s => s.error);
-  if (p.message) list.child(note(p.message, t.muted));
-  else if (!p.stores.length || loading) list.child(note('Reading Beads…', t.dim));
-  for (const store of errors) list.child(note(`${label(store.name)} · ${store.error}`, t.blocked));
-  const groups = beadSections(p.stores);
-  if (p.stores.length && !loading && !errors.length && groups.every(g => !g.rows.length)) {
-    list.child(note('No unfinished work', t.muted));
-  }
-  for (const {key, label:title, rows} of groups) {
-    if (!rows.length) continue;
-    const open = !folded.has(key);
-    list.child(h_flex().id(`group-${key}`).h(32).flex_none().gap(7).px(6).items_center()
-      .cursor_pointer().rounded(6).hover(s => s.bg(t.hover)).role('button').accessibility_label(title)
-      .on_click((_,cx) => { if (open) folded.add(key); else folded.delete(key); cx.notify(); })
-      .child(chevron(open,t)).child(div().font_semibold().child(title))
-      .child(div().text_size(11).text_color(t.dim).child(String(rows.length))));
-    if (!open) continue;
-    for (const item of rows) {
-      const info = [item.store, item.id, item.until?.slice(0,10)].filter(Boolean).map(label).join('  ·  ');
-      list.child(v_flex().id(JSON.stringify([key,item.store,item.id])).flex_none().px(10).py(5).gap(3)
-        .tooltip(`${label(item.title)}\n${info}`).rounded(6).hover(s => s.bg(t.hover))
-        .child(div().truncate().child(label(item.title)))
-        .child(h_flex().gap(6).items_center().text_size(11)
-          .child(div().flex_none().text_color(item.priority < 2 ? t.blocked : t.muted).child(`P${item.priority}`))
-          .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(info))));
-    }
-  }
-  const total = p.stores.length;
-  const status = total ? `  ·  ${total - errors.length - p.stores.filter(s => s.loading).length}/${total} stores read` : '';
-  return v_flex().id('beads').size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
-    .child(header)
-    .child(div().flex_1().min_h(0).relative().child(list).child(Scrollbar.vertical('bead-list').absolute().inset_0()))
-    .child(note(`Read only${status}`, t.dim).text_size(11));
-}
-
 export default class WorkspaceChanges extends View {
   init(_props, cx) {
     this.panel = new Panel();
-    this.folded = new Set();
+    if (props()?.beads) this.beadView = new BeadView();
     // Herdr keeps hidden copies alive. Drop queued requests even if the last
     // visible render was for this Space and a later visit has the same ID.
     if (!checking()) cx.timer.every(500, () => {
@@ -120,14 +81,13 @@ export default class WorkspaceChanges extends View {
   render(cx) {
     const t = theme(), p = this.panel;
     const context = current();
-    const request = context && shared('project-spaces.changes');
+    const request = context && !context.beads && shared('project-spaces.changes');
     // An arrow click explicitly asks for Workspace, even when Focused is open.
     const requested = request && request.at !== this.openedAt && request.id === spaces().find(s => s.active)?.id
       && request.at <= Date.now() && Date.now() - request.at < 2000;
     if (requested) {
       this.openedAt = request.at;
-      if (context.beads) localStorage.removeItem(`beads:${context.key}`);
-      context.beads = p.focused = false;
+      p.focused = false;
     }
     p.sync(context, Boolean(requested));
     this.pump(cx);
@@ -137,25 +97,17 @@ export default class WorkspaceChanges extends View {
         .on_click((_,cx) => { click(); cx.notify(); }))
       .when(selected, el => el.bg(t.selected)).text_size(12)
       .text_color(disabled ? t.dim : selected ? t.foreground : t.muted).child(text);
-    const mode = name => {
-      if (!context || context.key !== current()?.key) return;
-      if (name === 'beads') localStorage.setItem(`beads:${context.key}`, '1');
-      else if (context.beads) localStorage.removeItem(`beads:${context.key}`);
-      p.focused = name === 'focused';
-      p.sync(current(), true);
-    };
-    const beads = context?.beads;
-    const isFocus = !beads && (p.focused || p.visit?.workspace === false);
+    const refresh = button('refresh', p.active ? '…' : '↻', false, () => p.sync(current(), true), p.active > 0)
+      .text_size(16).tooltip('Refresh').accessibility_label('Refresh');
+    if (this.beadView) return this.beadView.render(t, p, button, refresh);
+    const mode = focused => { p.focused = focused; p.sync(current(), true); };
+    const isFocus = p.focused || p.visit?.workspace === false;
     const header = h_flex().h(40).px(8).flex_none().gap(2).items_center().border_b(1).border_color(t.border)
       .child(div().id('workspace-hint').tooltip(p.workspaceHint)
-        .child(button('workspace', 'Workspace', !beads && !isFocus && !p.workspaceDisabled, () => mode('workspace'), p.workspaceDisabled)
+        .child(button('workspace', 'Workspace', !isFocus && !p.workspaceDisabled, () => mode(false), p.workspaceDisabled)
           .accessibility_label(`Workspace: ${p.workspaceHint}`)))
-      .child(button('focused', 'Focused', isFocus, () => mode('focused')))
-      .child(button('show-beads', 'Beads', beads, () => mode('beads')))
-      .child(div().flex_1())
-      .child(button('refresh', p.active ? '…' : '↻', false, () => p.sync(current(), true), p.active > 0)
-        .text_size(16).tooltip('Refresh').accessibility_label('Refresh'));
-    if (beads) return beadView(t, p, header, this.folded);
+      .child(button('focused', 'Focused', isFocus, () => mode(true)))
+      .child(div().flex_1()).child(refresh);
     const list = v_flex().id('checkouts').absolute().inset_0().overflow_y_scroll().p(6);
     const {root, visible, clean} = sections(p.repos, isFocus ? null : p.visit?.anchor);
     const divider = () => list.child(div().flex_none().h(1).mx(6).my(4).bg(t.border));
