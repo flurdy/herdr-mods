@@ -17,6 +17,7 @@ MODS = (
     "t3-inbox",
     "huntaway-inbox",
     "workspace-tabs",
+    "account-usage",
     "workspace-changes",
 )
 LAYOUT = Path("layouts/inbox-trial.json")
@@ -50,6 +51,20 @@ def upgraded_layout(original, upgrade="changes"):
     # The two-panel variant used the shipped tab bar. Both differences must
     # match as a pair; do not silently repair a partially edited layout.
     pair = {n.get("id"): n for n in nodes(layout)}
+    # Usage is a pair. Never silently repair a missing half or add it during
+    # an older upgrade, which must keep its original scope.
+    if "usage" not in pair and "usage-summary" not in pair:
+        if upgrade == "usage":
+            if pair.get("tabs", {}).get("content") != {"mod": "workspace-tabs"}:
+                raise ValueError("Enable the separate panel buttons first")
+            pair["sidebar"]["children"].insert(-1, target["usage-summary"])
+            pair["panel-body"]["children"].append(target["usage"])
+            old = True
+        else:
+            target["sidebar"]["children"].remove(target["usage-summary"])
+            target["panel-body"]["children"].remove(target["usage"])
+    elif pair.get("tabs", {}).get("content") != {"mod": "workspace-tabs"}:
+        raise ValueError("Usage requires Workspace Tabs")
     if pair.get("spaces", {}).get("min") == 90:
         if upgrade == "spaces":
             pair["spaces"]["min"] = target["spaces"]["min"]
@@ -223,6 +238,7 @@ def enable_panel(home, write, upgrade):
             "replace the tabs reference and append Beads beside Files and Changes",
         ),
         "spaces": ("project-spaces", "lower only the Spaces minimum from 90 to 32 px"),
+        "usage": ("account-usage", "add the Usage reminder and right panel tool"),
     }[upgrade]
     prefix = upgrade + "-"
     mod = home / "mods" / name
@@ -241,6 +257,8 @@ def enable_panel(home, write, upgrade):
     if not write and upgrade == "changes":
         return
     allowed = {str(mod)}
+    if not any(n.get("id") == "usage" for n in nodes(layout or json.loads(original))):
+        allowed.add(str(home / "mods/account-usage"))
     if (
         upgrade == "changes"
         and layout
@@ -299,7 +317,7 @@ def main(action):
         check()
         return
     home = Path(os.environ.get("HERDR_APP_HOME", Path.home() / ".config/herdr-app"))
-    for upgrade in ("changes", "panels", "spaces"):
+    for upgrade in ("changes", "panels", "spaces", "usage"):
         if action in (f"{upgrade}-plan", f"enable-{upgrade}"):
             enable_panel(home, write=action.startswith("enable-"), upgrade=upgrade)
             return

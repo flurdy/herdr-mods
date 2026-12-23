@@ -241,11 +241,13 @@ export default class Tabs extends View {
       this.selectedIndex = active;
       if (active >= 0) this.scroll.scroll_to_item(active);
     }
+    const panel = findNode(root, "panel"), body = findNode(root, "panel-body");
     const tools = [
       ["files", "Files", "mods/files/file.svg", 70],
       ["changes", "Changes", "mods/changes/changes.svg", 92],
       ["beads", "Beads", "mods/workspace-tabs/beads.svg", 78],
     ];
+    if (findNode(body, "usage")) tools.push(["usage", "Usage", "mods/account-usage/usage.svg", 78]);
     const enabled = tools.map(([id]) => id);
     const windows = w?.platform === "windows";
     const rowWidth = (this.rowWidth ?? Infinity) / settings().zoom;
@@ -337,7 +339,6 @@ export default class Tabs extends View {
     const rect = PathBuilder.fill().move_to("0%", "0%").line_to("100%", "0%").line_to("100%", "100%").line_to("0%", "100%").close().build();
     const fade = side => div().absolute().top(0).h_full().w(36).when(side === "left", el => el.left(0)).when(side === "right", el => el.right(0))
       .child(globalThis.window.paint_path(rect, Background.linear_gradient(side === "left" ? 270 : 90, `${t.chrome}00`, t.chrome)).absolute().top(0).left(0).size_full());
-    const panel = findNode(root, "panel"), body = findNode(root, "panel-body");
     this.syncPanel(space, panel, body, enabled, cx);
     const panelButton = (id, label, icon) => {
       const on = panel && !panel.hidden && body?.active === id;

@@ -1,0 +1,118 @@
+import { View, div, svg } from 'gpui-kit';
+import { h_flex, v_flex } from 'gpui-base';
+import { appHome, checking, exec, home, layout, props, readTextFile, run, theme } from 'herdr';
+import { Usage, stale, summary, windowState } from './model.js';
+
+// Herdr shares one module per source version. Keep only display data and the
+// in-flight flag here, never a context, raw helper output or disk cache.
+let usage;
+const month = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+const pad = n => String(n).padStart(2, '0');
+function localTime(ms) {
+  const date = new Date(ms);
+  return `${date.getDate()} ${month[date.getMonth()]} · ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+function duration(ms) {
+  const mins = Math.ceil(ms / 60000), hours = Math.floor(mins / 60);
+  if (hours >= 24) return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+  return hours ? `${hours}h ${mins % 60}m` : `${mins}m`;
+}
+
+const text = (s, color) => div().min_w(0).truncate().text_color(color).child(s);
+function metric(t, label, value) {
+  return h_flex().items_center().gap(6).flex_none()
+    .child(text(label,t.muted).flex_1())
+    .child(text(value ?? 'Unknown',t.foreground).font_medium().max_w('60%'));
+}
+
+function gauge(t, w, now) {
+  const {expired, value} = windowState(w, now);
+  const color = w.used >= 90 ? t.ansi1 : w.used >= 75 ? t.ansi3 : t.accent;
+  const reset = expired ? 'Reset passed · refresh' : w.reset === null ? 'Reset unknown' : `Resets ${localTime(w.reset)}`;
+  return v_flex().flex_none().gap(5)
+    .child(metric(t,w.label,value === '—' ? 'Unknown' : `${value} used`))
+    .when(value !== '—', el => el.child(div().h(6).rounded(3).bg(t.border)
+      .when(w.used > 0, bar => bar.child(div().h_full().w(`${Math.min(100,w.used)}%`).rounded(3).bg(color)))))
+    .child(h_flex().gap(4).text_size(11.5)
+      .child(text(reset,expired ? t.ansi3 : t.dim).flex_1())
+      .when(!expired && w.reset !== null, el => el.child(text(duration(w.reset - now),t.muted).flex_none())));
+}
+
+function account(t, row, now) {
+  const old = stale(row,now);
+  const card = v_flex().id(`usage-${row.id}`).flex_none().p(12).gap(12).rounded(9).border(1).border_color(t.border)
+    .child(h_flex().gap(6).items_center()
+      .child(text(row.label,t.foreground).flex_1().font_semibold().text_size(14))
+      .when(row.at != null, el => el.child(text(`${old ? 'Stale' : 'Updated'} · ${localTime(row.at)}`,old ? t.ansi3 : t.dim)
+        .text_size(11).flex_none())));
+  if (row.error) return card.child(text(row.error,t.muted).text_size(12));
+  const data = v_flex().gap(13).when(old, el => el.opacity(0.62));
+  if (row.windows) {
+    if (!row.windows.length) data.child(text('No limits reported',t.muted));
+    for (const w of row.windows) data.child(gauge(t,w,now));
+    if (row.id === 'codex') data.child(metric(t,'Codex credits',row.credits));
+  } else {
+    data.child(metric(t,'Remaining (USD)',row.remaining).text_size(14).font_semibold())
+      .child(metric(t,'Purchased',row.purchased)).child(metric(t,'Used',row.spent));
+  }
+  return card.child(data);
+}
+
+function reminder(t, now) {
+  const rail = layout()?.children?.find(n => n.id === 'sidebar')?.size?.px < 160;
+  const cells = summary(usage.rows,now);
+  const hint = cells.map(c => `${c.label}${c.weekly ? ' weekly' : ''}: ${c.value}${c.stale ? ' (stale)' : ''}`).join('\n');
+  const button = h_flex().id('usage-open').size_full().px(8).gap(6).items_center().justify_center()
+    .border_t(1).border_color(t.border).cursor_pointer().hover(s => s.bg(t.hover))
+    .role('button').accessibility_label('Open usage').tooltip(hint || 'Open usage')
+    .on_click(() => {
+      run('layout.select',{stack:'panel-body',child:'usage'});
+      run('layout.show',{id:'panel'});
+    });
+  if (rail || !cells.length) return button
+    .child(svg('mods/account-usage/usage.svg').size(15).text_color(t.muted))
+    .when(!rail, el => el.child(text(usage.error ?? 'Usage · open to refresh',t.muted).text_size(12)));
+  for (const c of cells) button.child(v_flex().flex_1().min_w(0).items_center().gap(1)
+    .child(text(c.label + (c.weekly ? ' wk' : ''),t.dim).text_size(11))
+    .child(text((c.stale ? '~' : '') + c.value,c.stale ? t.muted : t.foreground).text_size(13).font_medium()));
+  return button;
+}
+
+export default class AccountUsage extends View {
+  init(_props, cx) {
+    usage ??= new Usage();
+    this.compact = props()?.compact === true;
+    if (!checking()) cx.timer.every(30000, cx => {
+      if (usage.rows.length) cx.notify(); // Age the display only. Never poll helpers.
+    });
+  }
+
+  refresh(cx) {
+    if (checking() || usage.busy) return;
+    cx.spawn(async cx => {
+      const task = usage.refresh(() => readTextFile(`${appHome()}/account-usage.json`), exec, home());
+      cx.notify();
+      await task;
+      globalThis.window.refresh(); // Both layout blocks need the same completed snapshot.
+    });
+  }
+
+  render() {
+    const t = theme(), now = Date.now();
+    if (this.compact) return reminder(t,now);
+    const refresh = h_flex().id('usage-refresh').h(26).px(8).items_center().rounded(6)
+      .role('button').accessibility_label('Refresh usage').disabled(usage.busy)
+      .tooltip('Check enabled accounts on this computer once')
+      .when(!usage.busy, el => el.cursor_pointer().hover(s => s.bg(t.hover)).on_click((_,cx) => this.refresh(cx)))
+      .child(text(usage.busy ? 'Checking…' : 'Refresh',usage.busy ? t.dim : t.accent).font_medium());
+    const list = v_flex().id('usage-list').flex_1().min_h(0).overflow_y_scrollbar().p(10).gap(10);
+    if (!usage.rows.length) list.child(div().px(4).py(8).text_color(t.muted)
+      .child(usage.error ?? (usage.busy ? 'Checking accounts…' : 'Refresh to check limits and credits on this computer.')));
+    for (const row of usage.rows) list.child(account(t,row,now));
+    return v_flex().id('account-usage').size_full().min_h(0).text_size(13).text_color(t.foreground)
+      .child(h_flex().h(40).px(12).flex_none().items_center().border_b(1).border_color(t.border)
+        .child(div().flex_1().font_semibold().child('Usage')).child(refresh))
+      .child(list)
+      .child(text('Host accounts  ·  Local time  ·  Manual refresh',t.dim).text_size(11).flex_none().px(12).py(7));
+  }
+}

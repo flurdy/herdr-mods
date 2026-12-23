@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-INSTALL_TARGETS := apply-plan apply verify-apply update-plan update changes-plan enable-changes panels-plan enable-panels spaces-plan enable-spaces
+INSTALL_TARGETS := apply-plan apply verify-apply update-plan update changes-plan enable-changes panels-plan enable-panels spaces-plan enable-spaces usage-plan enable-usage
 .PHONY: help test check $(INSTALL_TARGETS)
 
 help:
@@ -15,6 +15,8 @@ help:
 	@echo "enable-panels Back up and upgrade a standalone Workspace Changes layout"
 	@echo "spaces-plan   Preview the header-only Spaces minimum"
 	@echo "enable-spaces Back up the standalone layout and lower the Spaces minimum"
+	@echo "usage-plan    Preview the Usage reminder and right panel tool"
+	@echo "enable-usage  Install Usage and back up the standalone layout before enabling it"
 
 test:
 	@node --test tests/*.test.mjs

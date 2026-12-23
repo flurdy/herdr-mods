@@ -13,6 +13,7 @@ MODS = (
     "t3-inbox",
     "huntaway-inbox",
     "workspace-tabs",
+    "account-usage",
     "workspace-changes",
 )
 LAYOUT = Path("layouts/inbox-trial.json")
@@ -20,8 +21,17 @@ BACKUPS = ".herdr-mods-backup"
 INBOX = Path("mods/t3-inbox")
 
 
-def two_panel_layout():
+def without_usage():
     layout = json.loads((ROOT / LAYOUT).read_text())
+    sidebar, sheet = layout["children"]
+    assert sidebar["children"].pop(-2)["id"] == "usage-summary"
+    panel = sheet["children"][1]["children"][1]["children"][1]
+    assert panel["children"][0]["children"].pop()["id"] == "usage"
+    return layout
+
+
+def two_panel_layout():
+    layout = without_usage()
     tabs, body = layout["children"][1]["children"][:2]
     tabs["content"]["mod"] = "sheet-tabs"
     body["children"][1]["children"][1]["children"][0]["children"].pop()
@@ -120,9 +130,41 @@ class Installation(unittest.TestCase):
         self.make("enable-spaces", success=False)
         self.assertEqual(json.loads(dest.read_text()), layout)
 
+    def test_usage_upgrade_adds_pair_without_changing_split_or_existing_panels(self):
+        dest = self.home / LAYOUT
+        old = without_usage()
+        original = json.dumps(old)
+        dest.write_text(original)
+        mod = self.home / "mods/account-usage"
+        for name in MODS:
+            if name != "account-usage":
+                shutil.copytree(ROOT / "mods" / name, self.home / "mods" / name)
+        keys = (self.home / "keys.json").read_bytes()
+        self.assertIn(b"Usage", self.make("usage-plan"))
+        self.assertFalse(mod.exists())
+        self.assertEqual(dest.read_text(), original)
+        self.make("enable-usage")
+        self.assertFalse(mod.is_symlink())
+        self.assertTrue((mod / "main.js").is_file())
+        self.assertEqual(
+            json.loads(dest.read_text()), json.loads((ROOT / LAYOUT).read_text())
+        )
+        self.assertEqual((self.home / "keys.json").read_bytes(), keys)
+        self.make("enable-usage")
+        (backup,) = (self.home / BACKUPS).iterdir()
+        self.assertEqual((backup / LAYOUT).read_text(), original)
+        self.make("verify-apply")
+        partial = json.loads(dest.read_text())
+        partial["children"][0] = old["children"][0]
+        dest.write_text(json.dumps(partial))
+        self.make("enable-usage", success=False)
+        self.assertEqual(json.loads(dest.read_text()), partial)
+        dest.write_text(two_panel_layout())
+        self.make("enable-usage", success=False)
+
     def test_standalone_panels_upgrade_preserves_choices_and_backups(self):
         dest = self.home / LAYOUT
-        layout = json.loads((ROOT / LAYOUT).read_text())
+        layout = without_usage()
         layout["cloned_from"]["name"] = "main-spaces"
         layout["children"][0]["children"][1]["children"][0]["content"]["props"][
             "initialProject"
@@ -139,7 +181,7 @@ class Installation(unittest.TestCase):
         original = json.dumps(layout)
         dest.write_text(original)
         for name in MODS:
-            if name != "workspace-tabs":
+            if name not in ("workspace-tabs", "account-usage"):
                 shutil.copytree(ROOT / "mods" / name, self.home / "mods" / name)
         shared = self.home / "shared.json"
         shared.write_text('{"workspace.panels":["changes"]}')
@@ -154,6 +196,8 @@ class Installation(unittest.TestCase):
         self.make("enable-panels")
         (backup,) = (self.home / BACKUPS).iterdir()
         self.assertEqual((backup / LAYOUT).read_text(), original)
+        self.assertFalse((self.home / "mods/account-usage").exists())
+        self.make("enable-usage")
         self.make("verify-apply")
         dest.write_text(original.replace("sheet-tabs", "unrelated"))
         self.make("enable-panels", success=False)
@@ -309,7 +353,10 @@ class Installation(unittest.TestCase):
 
     def test_portable_layout_and_pins(self):
         pins = json.loads((ROOT / "upstream.json").read_text())
-        self.assertEqual(set(pins), set(MODS) - {"workspace-changes", "workspace-tabs"})
+        self.assertEqual(
+            set(pins),
+            set(MODS) - {"workspace-changes", "workspace-tabs", "account-usage"},
+        )
         for pin in pins.values():
             self.assertRegex(pin["commit"], r"^[a-f0-9]{40}$")
         for name in MODS:

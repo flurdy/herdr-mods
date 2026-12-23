@@ -269,6 +269,19 @@
           }
         },
         {
+          "id": "usage-summary",
+          "type": "block",
+          "content": {
+            "mod": "account-usage",
+            "props": {
+              "compact": true
+            }
+          },
+          "size": {
+            "px": 46
+          }
+        },
+        {
           "id": "sidebar-footer",
           "type": "block",
           "content": {
@@ -397,6 +410,13 @@
                             "props": {
                               "beads": true
                             }
+                          }
+                        },
+                        {
+                          "id": "usage",
+                          "type": "block",
+                          "content": {
+                            "mod": "account-usage"
                           }
                         }
                       ],
