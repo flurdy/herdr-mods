@@ -40,15 +40,25 @@ T3 Inbox shows **Pinned → Needs input → Working → Recent → Snoozed → S
 Recent includes finished and idle agents. Working starts expanded and remembers your choice.
 The draggable Huntaway bell lists blocked agents before completed ones.
 
-### Keyboard shortcuts
+## Link Hints
+
+Press **Ctrl+Shift+H** to list the web links on the focused terminal’s screen.
+
+- Type a link’s letter to open it, or hold **Shift** to copy it instead. Arrows and Enter work too.
+- **Esc**, the shortcut again or a click outside closes the list. Nothing you type reaches the terminal.
+- It lists visible `http`, `https` and `www.` addresses, not scrollback. A link that a program breaks across lines itself may be cut short.
+- Links hidden behind other text aren’t listed. Ctrl+click those as usual.
+
+## Keyboard shortcuts
 
 | Shortcut | Action | Setup |
 | --- | --- | --- |
 | Alt+↑ / Alt+↓ | Follow inbox order, including folded agents | Built in |
 | Ctrl+Shift+S | Settle or restore an agent | Optional |
 | Ctrl+Shift+I | Focus the first Huntaway alert | Optional |
+| Ctrl+Shift+H | [List links](#link-hints) on the focused terminal | Optional |
 
-Check for conflicts before merging the two `layout:workbench` bindings from
+Check for conflicts before merging the three `layout:workbench` bindings from
 [keys.json](../keys.json). It’s a fragment, **not a replacement** for your keys.
 
 ## Migrating to Workbench

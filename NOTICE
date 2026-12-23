@@ -16,6 +16,8 @@ auto-dock and prioritises running agents over finished and idle cards. See upstr
 The two inbox mods include their upstream license files. They also include
 icons from Lucide (https://lucide.dev), some derived from Feather. See
 LICENSE-LUCIDE for the ISC and MIT notices.
+Link Hints is a reduced fork of Herdr Inline Selectors by Diego Echeverri (MIT).
+Its license is in mods/link-hints/LICENSE.
 
 Relevant notice from Herdr Power Tools:
 

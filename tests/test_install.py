@@ -16,6 +16,7 @@ MODS = (
     "huntaway-inbox",
     "workspace-tabs",
     "account-usage",
+    "link-hints",
     "workspace-changes",
 )
 LAYOUT = Path("layouts/workbench.json")
@@ -386,6 +387,18 @@ class Installation(unittest.TestCase):
         dest.write_text(two_panel_layout())
         self.make("enable-usage", success=False)
 
+    def test_layout_upgrade_does_not_need_link_hints(self):
+        (self.home / LAYOUT).write_text(json.dumps(without_usage()))
+        for name in MODS:
+            if name not in ("account-usage", "link-hints"):
+                shutil.copytree(ROOT / "mods" / name, self.home / "mods" / name)
+        self.make("enable-usage")
+        self.assertFalse((self.home / "mods/link-hints").exists())
+        self.make("verify-apply", success=False)
+        self.make("apply")
+        self.assertTrue((self.home / "mods/link-hints").is_symlink())
+        self.make("verify-apply")
+
     def test_standalone_panels_upgrade_preserves_choices_and_backups(self):
         dest = self.home / LAYOUT
         layout = without_usage()
@@ -592,12 +605,15 @@ class Installation(unittest.TestCase):
         for local in ("initialProject", "/home/", "/Users/"):
             self.assertNotIn(local, source)
         for name in MODS:
-            self.assertIn(f'"mod": "{name}"', source)
+            # Link Hints opens from a shortcut, not from the layout.
+            check = self.assertNotIn if name == "link-hints" else self.assertIn
+            check(f'"mod": "{name}"', source)
         self.assertFalse(
             json.loads(source)["options"]["container_discovery"]["default"]
         )
         keys = json.loads((ROOT / "keys.json").read_text())
         self.assertEqual(list(keys), ["layout:workbench"])
         self.assertEqual(
-            set(keys["layout:workbench"]), {"ctrl-shift-s", "ctrl-shift-i"}
+            set(keys["layout:workbench"]),
+            {"ctrl-shift-s", "ctrl-shift-i", "ctrl-shift-h"},
         )

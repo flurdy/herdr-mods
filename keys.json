@@ -1,6 +1,7 @@
 {
   "layout:workbench": {
     "ctrl-shift-s": "t3-inbox.settle",
-    "ctrl-shift-i": "huntaway-inbox.next"
+    "ctrl-shift-i": "huntaway-inbox.next",
+    "ctrl-shift-h": "mod.open:link-hints"
   }
 }

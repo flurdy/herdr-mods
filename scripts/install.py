@@ -19,6 +19,7 @@ MODS = (
     "huntaway-inbox",
     "workspace-tabs",
     "account-usage",
+    "link-hints",
     "workspace-changes",
 )
 LAYOUT = Path("layouts/workbench.json")
@@ -262,7 +263,8 @@ def enable_panel(home, write, upgrade):
         return
     if not write and upgrade == "changes":
         return
-    allowed = {str(mod)}
+    # No layout refers to Link Hints, so an upgrade does not need it.
+    allowed = {str(mod), str(home / "mods/link-hints")}
     if not any(n.get("id") == "usage" for n in nodes(layout or json.loads(original))):
         allowed.add(str(home / "mods/account-usage"))
     if (

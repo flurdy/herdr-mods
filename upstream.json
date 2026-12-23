@@ -16,5 +16,11 @@
     "commit": "de04d344f76ef530fd93a482efb6ec99a01a43be",
     "path": "herdr-huntaway/huntaway-inbox/mods/huntaway-inbox",
     "changes": "Unmodified runtime."
+  },
+  "link-hints": {
+    "repository": "https://github.com/diegoeche/herdr-link-hints",
+    "commit": "36b95e0e303205169b28d4af9ef36cf051ff4a7b",
+    "path": "mods/link-hints",
+    "changes": "Local fork: keeps only web links in the compact window. Removes inline badges, command typing, file opening, custom selectors and the Python helpers. Drops the scroll wrapper that hides the window on Herdr App 0.1.21."
   }
 }

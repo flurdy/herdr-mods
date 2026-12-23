@@ -15,6 +15,7 @@ See which agents need you, switch projects and review changes without leaving th
 | [Workspace Tabs](docs/workspace-changes.md) | Keep a different tool open in each Space. |
 | [Changes](docs/workspace-changes.md) | Review diffs and outgoing commits across repositories. |
 | [Beads](docs/workspace-changes.md#beads) | Browse tasks, acceptance criteria and comments without claiming work. |
+| [Link Hints](docs/guide.md#link-hints) | Open or copy a link on screen without the mouse. |
 | [Usage](docs/usage.md) | Check Claude and Codex limits and your OpenRouter balance. |
 
 ## Quick start
