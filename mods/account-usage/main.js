@@ -74,7 +74,7 @@ function account(t, row, now) {
 function reminder(t, now) {
   const width = layout()?.children?.find(n => n.id === 'sidebar')?.size?.px ?? 268;
   const rail = width < 160;
-  const cells = summary(usage.rows,now);
+  const cells = summary(usage.rows,now,width);
   const hint = cells.map(c => `${c.label}${c.suffix ? ' ' + c.suffix : ''}: ${c.value}${c.stale ? ' (stale)' : ''}`).join('\n');
   const button = h_flex().id('usage-open').size_full().px(8).gap(6).items_center().justify_center()
     .border_t(1).border_color(t.border).cursor_pointer().hover(s => s.bg(t.hover))

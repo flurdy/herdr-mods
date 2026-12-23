@@ -190,13 +190,16 @@ export function compactSegments(width, cells) {
   return cell >= 70 ? 5 : 3;
 }
 
-export function summary(rows, now) {
-  return rows.filter(r => r.id !== 'claude-secondary').map(r => {
+export function summary(rows, now, width = 0) {
+  return rows.filter(r => r.id !== 'claude-secondary').flatMap(r => {
     const current = label => r.windows?.find(w => w.label === label && w.used !== null && !windowState(w,now).expired);
     const week = current('Weekly'), session = current('Session');
-    const pick = !session || (week?.used >= 80 && week.used > session.used) ? week : session;
-    const suffix = r.id === 'openrouter' ? '' : pick?.label === 'Session' ? '5h' : 'wk';
-    const value = pick ? `${pick.used}%` : r.remaining ?? (r.loading ? '…' : '—');
-    return {label:r.label, value, compact:r.compact, used:pick?.used ?? null, stale:stale(r,now), suffix};
+    const cell = pick => {
+      const suffix = r.id === 'openrouter' ? '' : pick?.label === 'Session' ? '5h' : 'wk';
+      const value = pick ? `${pick.used}%` : r.remaining ?? (r.loading ? '…' : '—');
+      return {label:r.label, value, compact:r.compact, used:pick?.used ?? null, stale:stale(r,now), suffix};
+    };
+    if (width >= 320 && r.id === 'claude' && session && week) return [cell(session), cell(week)];
+    return cell(!session || (week?.used >= 80 && week.used > session.used) ? week : session);
   });
 }
