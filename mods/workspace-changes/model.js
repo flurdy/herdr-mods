@@ -16,6 +16,20 @@ export function scope(layout, visible, space, focus) {
   return { key: JSON.stringify([space.id, space.machine, folder, remote]), remote, folder, cwd: focus?.cwd || folder };
 }
 
+export function beadSections(stores) {
+  return [['in_progress','In progress'], ['ready','Ready'], ['blocked','Blocked'], ['deferred','Deferred']]
+    .map(([key,label]) => {
+      const rows = [];
+      for (const store of stores) {
+        const blocked = new Set((store.blocked ?? []).map(row => row.id));
+        for (const row of store[key] ?? []) {
+          if (key !== 'ready' || !blocked.has(row.id)) rows.push({...row,store:store.name});
+        }
+      }
+      return {key,label,rows:rows.sort((a,b) => a.priority - b.priority)};
+    });
+}
+
 function rank(row) {
   if (row.conflicts) return 0;
   if (row.count) return 1;
@@ -42,6 +56,7 @@ export class Panel {
     this.trees = [];
     this.serial = 0;
     this.anchors = new Map();
+    this.stores = [];
   }
 
   get workspaceDisabled() {
@@ -58,14 +73,17 @@ export class Panel {
   sync(context, force = false) {
     const old = this.visit;
     if (old?.key !== context?.key) this.focused = false;
-    if (!force && old?.key === context?.key) {
+    if (!force && old?.key === context?.key && old?.beads === context?.beads) {
       if (!context || context.remote || old.cwd === context.cwd) return;
+      if (old.beads && (old.fixed || old.members?.some(root =>
+        context.cwd === root || context.cwd.startsWith(root + '/')))) return;
       // Preserve expanded rows and the current patch when moving among members.
       if (!this.focused && old.workspace && (old.fixed || this.repos.some(r =>
         r.root && (context.cwd === r.root || context.cwd.startsWith(r.root + '/'))))) return;
     }
     this.queue = [];
     this.repos = [];
+    this.stores = [];
     this.trees = [];
     this.preview = null;
     this.showClean = this.showTrees = this.scanned = false;
@@ -73,12 +91,32 @@ export class Panel {
     this.visit = context && {...context};
     if (!context) return;
     if (context.remote) {
-      this.message = 'Changes is local only · remote Space';
+      this.message = `${context.beads ? 'Beads' : 'Changes'} is local only · remote Space`;
       return;
     }
     const {folder, cwd} = context;
-    const deadline = Date.now() + 10000;
     const remembered = this.anchors.get(context.key);
+    if (context.beads) {
+      const deadline = Date.now() + 15000;
+      this.add('stores', {folder, cwd, remembered}, result => {
+        if (result.error) { this.message = result.error; return; }
+        const {anchor, members, fixed, stores} = result;
+        Object.assign(this.visit, {anchor, members, fixed});
+        if (anchor) this.anchors.set(context.key, anchor);
+        else this.anchors.delete(context.key);
+        this.stores = stores;
+        if (!stores.length) this.message = 'No Beads in this project';
+        for (const store of stores) {
+          if (store.error) continue;
+          store.loading = true;
+          this.add('issues', {root:store.root}, result => {
+            Object.assign(store, result, {loading:false});
+          }, deadline);
+        }
+      }, deadline);
+      return;
+    }
+    const deadline = Date.now() + 10000;
     this.add('discover', {folder, cwd, focused:this.focused, remembered}, result => {
       const {workspace, anchor, fixed, workspaceError} = result;
       Object.assign(this.visit, {workspace, anchor, fixed, workspaceError});

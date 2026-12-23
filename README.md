@@ -5,7 +5,7 @@ The portable source of the `inbox-trial` layout for Herdr App 0.1.21. Third-part
 - **Project Spaces** keeps named local spaces as dimmed bookmarks after their last terminal exits. Click to start a new shell, not to restore processes. Right-click to change the reopen folder or forget an inactive bookmark. Folder membership, icon and colour survive reopening. Unnamed spaces are temporary.
 - **T3 Inbox** lists pinned agents, requests for input, Working, recent finished/idle cards, Snoozed and Settled. Working starts expanded and remembers your choice. Alt+↑/↓ follows that order, including folded agents.
 - **Huntaway Inbox** adds a draggable bell on the right. Blocked agents come before completed ones.
-- **Workspace Changes** uses the existing Changes button. Inspect working files and commits ahead of cached upstreams without moving terminal focus. [Usage and limits](docs/workspace-changes.md).
+- **Workspace Changes** uses the existing Changes button. Inspect working files and commits ahead of cached upstreams without moving terminal focus. **Changes → Beads** shows read-only work across local stores for the current Space. [Usage and limits](docs/workspace-changes.md).
 
 ## Installation
 

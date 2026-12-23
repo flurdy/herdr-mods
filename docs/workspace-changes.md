@@ -10,6 +10,16 @@ Open **Changes** beside **Files** in `inbox-trial`. This is a local reader, not 
 - **Commits to push** lists the latest 100 commits on this branch not in its cached upstream. A single commit opens automatically. Expand a subject to see its files and click a file for that commit’s patch against its first parent. No uncommitted edits are included. Hover a muted file row for the status (e.g. **M** = modified in that commit). The count uses local refs; it does not check the remote or guarantee a push will succeed.
 - **Other worktrees** looks up linked worktrees on demand and omits already listed checkouts. **Refresh** takes a new snapshot. Refresh also happens on opening the panel or changing scope; there is no periodic Git scan.
 
+## Beads
+
+Choose **Changes → Beads**. The existing Changes button opens and closes the panel. Herdr remembers Files, Changes or closed per Space; this mod remembers whether that Space was viewing Beads. **Workspace**, **Focused** or a sidebar Git arrow returns to Git. No new key binding or layout is required.
+
+- Expand **In progress**, **Ready**, **Blocked** or **Deferred**. Each row shows priority, owning store and ID. Hover for the full displayed title. This is a status view for all machines and priorities, not a picker. A deferred bead can also be blocked. A failed store gets a warning instead of partial rows; other stores remain visible.
+- The starting folder's project wins over a terminal that has moved elsewhere. Without a project there, the reader follows the focused directory, remembering a workspace only for validated members. No store means an empty view. No neighbouring directory search or remote Space access.
+- Requires Python 3.10+ and `bd` with `--readonly`, `--sandbox` and `list --brief` (tested on 1.4.1). Workspaces also need the shared `~/.agents/skills/next/scripts/next-select stores` resolver. It validates the workspace and identifies independent stores; workspace-owned members use the root once. Invalid workspaces never silently fall back to a partial local list.
+- Use trusted local embedded or local server Dolt stores, without redirects or custom routing. `beads.py` only issues read-only, sandboxed `list` and `blocked` queries. It does not start a server, migrate, claim, wake deferred work or sync. Raw errors and issue bodies are not displayed.
+- **↻** refreshes manually. There is no polling. At most two jobs run at a time, with four queries per store, four seconds per command, seven seconds per job and a 15-second scan budget. Hiding the view drops queued jobs; running jobs can finish. Results over 2 MiB per query or 500 rows per group per store report an error.
+
 ## Space arrows
 
 **↑** means commits to push, **↓** means commits to pull. Hover for totals and the contributing checkouts; click the arrows on a local Space to select it and open Changes in Workspace mode (Focused for a standalone checkout). The badge on the Space icon still counts agents. Arrows use cached upstream refs and never fetch, pull or push.
