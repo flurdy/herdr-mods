@@ -1,6 +1,6 @@
 import { View, div, svg } from 'gpui-kit';
 import { h_flex, v_flex, v_virtual_list, Scrollbar } from 'gpui-base';
-import { appHome, checking, exec, focused, layout, settings, spaces, theme, window } from 'herdr';
+import { appHome, checking, exec, focused, layout, settings, shared, spaces, theme, window } from 'herdr';
 import { Panel, scope, sections } from './model.js';
 
 function current() {
@@ -77,7 +77,16 @@ export default class WorkspaceChanges extends View {
 
   render(cx) {
     const t = theme(), p = this.panel;
-    p.sync(current());
+    const context = current();
+    const request = context && shared('project-spaces.changes');
+    // An arrow click explicitly asks for Workspace, even when Focused is open.
+    const requested = request && request.at !== this.openedAt && request.id === spaces().find(s => s.active)?.id
+      && request.at <= Date.now() && Date.now() - request.at < 2000;
+    if (requested) {
+      this.openedAt = request.at;
+      p.focused = false;
+    }
+    p.sync(context, Boolean(requested));
     this.pump(cx);
     const button = (key, text, selected, click, disabled = false) => h_flex().id(key).h(26).px(8).rounded(6).items_center()
       .role('button').accessibility_label(text).disabled(disabled)

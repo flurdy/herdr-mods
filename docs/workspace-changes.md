@@ -10,6 +10,14 @@ Open **Changes** beside **Files** in `inbox-trial`. This is a local reader, not 
 - **Commits to push** lists the latest 100 commits on this branch not in its cached upstream. A single commit opens automatically. Expand a subject to see its files and click a file for that commit’s patch against its first parent. No uncommitted edits are included. Hover a muted file row for the status (e.g. **M** = modified in that commit). The count uses local refs; it does not check the remote or guarantee a push will succeed.
 - **Other worktrees** looks up linked worktrees on demand and omits already listed checkouts. **Refresh** takes a new snapshot. Refresh also happens on opening the panel or changing scope; there is no periodic Git scan.
 
+## Space arrows
+
+**↑** means commits to push, **↓** means commits to pull. Hover for totals and the contributing checkouts; click the arrows on a local Space to select it and open Changes in Workspace mode (Focused for a standalone checkout). The badge on the Space icon still counts agents. Arrows use cached upstream refs and never fetch, pull or push.
+
+For local workspaces, Project Spaces runs `project-workspace git-counts` from the app’s `PATH` on the Space folder or the nearest workspace above the active tab’s directory. Counts include the root and registered checkouts, not alternate worktrees. A **?** signals unavailable data, including a missing helper or invalid workspace. Repositories without an upstream contribute no arrows. Standalone and remote Spaces keep the existing single-repository lookup; remote arrows do not open the local Changes panel.
+
+Workspace counts refresh while the sidebar is visible and the window is active, after Git activity or about once a minute. Spaces with the same root share a 10-second cache. The existing Space Git switch also disables workspace reads.
+
 ## Runtime and limits
 
 For trusted local checkouts only. The mod runs its bundled `workspace_git.py` with `python3 -IB` (Python 3.10+ on POSIX) and Git with porcelain v2 and `--path-format=absolute`. It reads the manifest, Git metadata, working trees and selected file contents. Git protocols, lazy fetching, optional locks, fsmonitor, hooks, external diff and text conversion are disabled. This is not a sandbox: use trusted Git configuration, including any clean filters. No GitHub credentials, remote Spaces, write commands or background sync are needed.

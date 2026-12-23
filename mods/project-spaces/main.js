@@ -1,6 +1,7 @@
 // Workspace spaces: stable colored avatars, worktrees under their checkout,
 // grouped by machine when more than one is known. After a space's name, the repo
-// its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list (or under each space, below). Click to
+// its first terminal is in now, only where unusual. Arrows cover the whole local workspace when available.
+// Agent state lives in the agents list (or under each space, below). Click to
 // switch, right-click for its menu, drag to reorder.
 //
 // Modified from Herdr's `spaces` mod (version 0.1.16, Apache-2.0): see NOTICE at the repository root.
@@ -23,6 +24,8 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, machines, panes, agents, terminals, setAgentOrder, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, layoutOptions, props, home, nextCommand, notify, checking } from "herdr";
+import { exists } from "fs/promises";
+import { SpaceDirections, directions, openChanges } from "./directions.js";
 import * as model from "./model.js";
 import * as projects from "./projects.js";
 import { needsGit, sh } from "./sh.js";
@@ -113,6 +116,12 @@ const AT_ONCE = 6;
 // The Git state switch (shared `powertools.features`, `space_git`, on unless false). Off: no Git reads
 // and no repo watches; every place counts as no repo (see `noGit()`).
 const gitEnabled = () => (shared("powertools.features") ?? {}).space_git !== false;
+const canScan = () => gitEnabled() && window()?.visible && window()?.active && !find(layout(), 'sidebar')?.hidden;
+async function workspaceCounts(root) {
+  const result = await exec('project-workspace', ['git-counts', '--workspace', root, '--timeout', '3'], {timeout:5000});
+  if (result.code !== 0) throw new Error('Workspace Git counts unavailable');
+  return JSON.parse(result.stdout);
+}
 // Containers: each machine's stack lists and a project folder's stack files are polled at separate
 // intervals while Herdr is in front (stacks.js).
 const STACK_POLL = 15000;
@@ -220,6 +229,7 @@ export default class Spaces extends View {
       return;
     }
     this.initialProject = p?.initialProject;
+    this.directions = new SpaceDirections();
     this.git = {}; // a place's key (spaceLocations) -> { name, branch, ahead, behind, repo, top, linked }, null: not a repo
     this.checked = {}; // place -> completion time, null during a read, absent if abandoned
     this.unsure = new Set(); // places' keys git couldn't answer for (a machine away)
@@ -288,7 +298,10 @@ export default class Spaces extends View {
     if (gitEnabled()) {
       // Back on: every place is read again, which also starts its repo's watch.
       if (this.gitOff) [this.gitOff, this.git, this.checked] = [false, {}, {}];
-      const due = this.due(now, sp, panes());
+      const ps = panes();
+      const due = this.due(now, sp, ps);
+      const changed = new Set(sp.filter(s => due.has(this.at[s.id]) || this.pending.has(this.at[s.id])).map(s => s.id));
+      this.directions.update(sp, ps, now, changed, canScan, cx, exists, workspaceCounts);
       if (due.size || this.pending.size) this.refreshGit(due, cx);
     } else if (this.noGit(sp, panes())) this.gitChanged = true;
     if (this.gitChanged || sp.some((s) => !this.shown.has(s.id)) || this.orderingDue(now) || this.unplaced) cx.notify();
@@ -362,6 +375,7 @@ export default class Spaces extends View {
   // Off, seen by any tick (visible or hidden): cancel the repo watches, drop queued reads and forget
   // what was read, so a read under way drops its answer.
   stopGit() {
+    this.directions.clear();
     this.gitOff = true;
     for (const pending of this.watching.values()) pending.cancel();
     this.watching.clear();
@@ -1094,13 +1108,15 @@ export default class Spaces extends View {
     });
   }
 
-  // Only what's unusual, after the name: "herdr \u00b7 spike \u21912 \u21931". The repo or
+  // Only what's unusual, after the name: "herdr · spike ↑ ↓". The repo or
   // branch goes when the name already says it (a worktree is named after its branch),
   // and master/main go: nearly every space is on one. When the row is full, it
   // and the name both start from their text's width and give way in proportion.
   // Its tooltip (as sheet-side's) says it all: the repo, the branch and how far ahead and behind.
-  gitTail(g, tree, name, t, id, compact = false) {
-    const raw = g.branch ?? "detached";
+  gitTail(g, tree, name, t, id, compact = false, remote = false) {
+    const workspace = this.directions.visits.get(id)?.data;
+    if (!g && !workspace) return div().flex_1();
+    const raw = g?.branch ?? '';
     const fullName = name.toLowerCase();
     const emoji = EMOJI.exec(name)?.[0];
     const label = emoji ? name.slice(emoji.length).trim().toLowerCase() : fullName;
@@ -1109,11 +1125,14 @@ export default class Spaces extends View {
       return text === fullName || text === label;
     };
     const branch = same(raw) || raw === "master" || raw === "main" ? "" : raw;
-    const repo = tree || same(g.name) ? "" : g.name;
+    const repo = !g || tree || same(g.name) ? "" : g.name;
     // Hide names: decided on the real names, drawn made up.
     const where = [repo && names.repo(repo), branch && names.branch(branch)].filter(Boolean).join(" \u00b7 ");
-    const counts = [g.ahead > 0 ? `\u2191${g.ahead}` : "", g.behind > 0 ? `\u2193${g.behind}` : ""].filter(Boolean).join(" ");
-    const full = [`${names.repo(g.name)} \u00b7 ${names.branch(raw)}`, counts].filter(Boolean).join(" ");
+    const {up, down, hint} = directions(workspace ?? {rows:[g]}, names.repo, !workspace);
+    const full = g ? `${names.repo(g.name)} · ${names.branch(raw)}` : '';
+    const changes = !remote && this.hasChanges;
+    const message = workspace?.failed ? 'Workspace counts unavailable · check project-workspace' : hint;
+    const tooltip = [!workspace && full, message, 'Cached upstream refs', changes && 'Click to open Changes'].filter(Boolean).join('\n');
     return h_flex()
       .flex_auto()
       .min_w(where && !compact ? SIDE_MIN : 0)
@@ -1123,15 +1142,21 @@ export default class Spaces extends View {
       .text_size(11.5)
       .text_color(t.dim)
       // Only what is drawn carries the tooltip, not the empty room before it.
-      .when(Boolean(where || counts), (el) => el.child(h_flex()
-        .id(`git-${id}`)
-        .min_w(0)
-        .gap(5)
-        .items_center()
-        .tooltip(full)
-        .when(Boolean(where), (el) => el.child(div().min_w(0).truncate().child(where)))
-        .when(g.ahead > 0, (el) => el.child(div().flex_none().text_color(t.ansi2).child(`\u2191${g.ahead}`)))
-        .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(t.ansi1).child(`\u2193${g.behind}`)))));
+      .when(Boolean(where), el => el.child(div().id(`git-${id}`).min_w(0).truncate().tooltip(full).child(where)))
+      .when(up || down || Boolean(workspace?.unavailable), el => el.child(h_flex()
+        .id(`directions-${id}`).flex_none().h(24).px(4).ml(where ? 3 : 0).items_center().rounded(5)
+        .tooltip(tooltip).accessibility_label(tooltip)
+        .when(changes, arrows => arrows.role('button').cursor_pointer().hover(s => s.bg(t.hover))
+          .on_mouse_down('left', (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => {
+            cx.stop_propagation();
+            const active = () => spaces().find(s => s.active)?.id;
+            openChanges(id, active, run, show => cx.timer.after(100, show),
+              request => setShared('project-spaces.changes', request));
+          }))
+        .when(up, arrows => arrows.child(div().text_color(t.ansi2).child('↑')))
+        .when(down, arrows => arrows.child(div().text_color(t.ansi3).child('↓')))
+        .when(Boolean(workspace?.unavailable), arrows => arrows.child(div().text_color(t.dim).child('?')))));
   }
 
   // Where a drop would land: a line on a row's top or bottom edge.
@@ -1395,7 +1420,7 @@ export default class Spaces extends View {
             .when(sessions > 0, el => el.child(this.sessionBadge(sessions, urgent, on, t)))))
           .when(!tree && !letters && !icon, el => el.child(this.dotMark(emoji, fill, sessions > 0 ? this.sessionBadge(sessions, urgent, on, t, "dot") : null)))
           .child(div().flex_initial().min_w(compact ? 32 : SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(text))
-          .child(g ? this.gitTail(g, tree, w.name, t, w.id, compact) : div().flex_1())
+          .child(this.gitTail(g, tree, w.name, t, w.id, compact, Boolean(w.machine)))
           // A dev container's stacks have a button of their own, after the project's.
           .when(own.some((s) => !s.dev), el => el.child(this.stackButton(w, own.filter((s) => !s.dev), t, "stack")))
           .when(own.some((s) => s.dev), el => el.child(this.stackButton(w, own.filter((s) => s.dev), t, "dev")))
@@ -1654,6 +1679,7 @@ export default class Spaces extends View {
     });
     const t = theme();
     this.width = sidebarWidth();
+    this.hasChanges = find(layout(), 'changes')?.content?.mod === 'workspace-changes';
     const collapsed = this.width < 160;
     const sp = spaces();
     this.spaceIcons = shared("space.icons") ?? {};
