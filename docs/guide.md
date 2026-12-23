@@ -38,6 +38,7 @@ icon and colour survive reopening. Unnamed Spaces are temporary.
 
 T3 Inbox shows **Pinned → Needs input → Working → Recent → Snoozed → Settled**.
 Recent includes finished and idle agents. Working starts expanded and remembers your choice.
+Each card's logo takes a colour of its agent's own, so three Pi sessions still look different.
 The draggable Huntaway bell lists blocked agents before completed ones.
 
 ## Link Hints

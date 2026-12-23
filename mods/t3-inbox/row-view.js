@@ -6,7 +6,8 @@ import { projectMark } from "./project.js";
 import { glow, tip, tipMark, keyOf } from "./tip.js";
 import { MOTION } from "./motion.js";
 import { detailsLive, detailsFor, detailsLine, detailsCard } from "./details.js";
-import { programIcon } from "./program.js";
+import { programIcon, agentLogo } from "./program.js";
+import { agentLooks } from "./agent-look.js";
 import { statusMark, took } from "./status-mark.js";
 import { stop, within } from "./focus.js";
 import { snoozeButton } from "./snooze.js";
@@ -32,6 +33,7 @@ export function inboxRowView(view, t, model, actions, drag) {
   const zoom = Number(settings()?.zoom) || 1;
   const title = namer({ terminals: model.all, spaces: sp });
   const checkouts = view.worktrees.frame();
+  const lookOf = (view.looks ??= agentLooks())(model.every.map((a) => a.address));
   const hover = (a) => (on, cx) => {
     if (on) { view.hovered = a.address; detailsFor(view, a.address, cx); }
     else if (view.hovered === a.address) { view.hovered = null; detailsFor(view, null, cx); }
@@ -95,7 +97,7 @@ export function inboxRowView(view, t, model, actions, drag) {
     const st = state(a), on = viewing(a);
     const fact = facts(a), { machine, branch, attention, failed } = fact;
     const linked = checkouts.get(fact, !ghost);
-    const pic = programIcon(a.program, 20, t.foreground);
+    const pic = agentLogo(a.program, lookOf(a.address), a.mod ? null : "mods/t3-inbox/icons/bot.svg");
     // Snooze is offered for anything not needing the person, working too, as T3's. A failed turn counts as needing them
     // here, and a mod pane has no terminal to hold the label.
     const canNap = !ghost && !a.mod && st !== "blocked", menu = canNap && view.napMenu === a.address;
@@ -183,7 +185,7 @@ export function inboxRowView(view, t, model, actions, drag) {
       .child(h_flex().h(20).mt(4).gap(6).items_center()
         .child(div().flex_1().min_w(0).truncate().text_size(14).when(leads, (el) => el.font_medium())
           .text_color(leads || over || swept(a) ? t.foreground : t.muted).child(title(a)))
-        // Centre the 20px logo on the 16px branch line using the gap and bottom padding.
+        // Centre the 22-24px logo on the 16px branch line using the gap and bottom padding.
         .when(Boolean(marks) && !branch, (el) => el.child(marks)))
       .when(Boolean(branch), (el) => el.child(h_flex().h(16).mt(2).gap(6).items_center().text_size(12).text_color(t.dim)
         .when(Boolean(linked), (m) => m.child(worktreeMark(a, linked, branch, ghost)))
