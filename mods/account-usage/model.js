@@ -173,6 +173,23 @@ export function windowState(w, now) {
   return {expired, value:expired || w.used === null ? '—' : `${w.used}%`};
 }
 
+// Match Pi's account gauges: round once for both the thresholds and the fill.
+export function quotaGauge(used, count) {
+  if (!Number.isFinite(used)) return null;
+  const percent = Math.max(0, Math.min(100, Math.round(used)));
+  const tone = percent >= 75 ? 'ansi1' : percent >= 40 ? 'ansi3' : 'ansi2';
+  return {tone, filled:Math.ceil(percent / 100 * count)};
+}
+
+export function compactSegments(width, cells) {
+  if (!cells.length) return 0;
+  const cell = (width - 16 - 6 * (cells.length - 1)) / cells.length;
+  // Reserve the same space for each percentage, including the stale prefix.
+  const chars = Math.max(5, ...cells.filter(c => c.used !== null).map(c => c.value.length + Number(c.stale === true)));
+  const room = cell - chars * 8 - 5; // gap before the value
+  return room >= 28 ? 5 : room >= 16 ? 3 : 0;
+}
+
 export function summary(rows, now) {
   return rows.filter(r => r.id !== 'claude-secondary').map(r => {
     const current = label => r.windows?.find(w => w.label === label && w.used !== null && !windowState(w,now).expired);
@@ -180,6 +197,6 @@ export function summary(rows, now) {
     const pick = !session || (week?.used >= 80 && week.used > session.used) ? week : session;
     const suffix = r.id === 'openrouter' ? '' : pick?.label === 'Session' ? '5h' : 'wk';
     const value = pick ? `${pick.used}%` : r.remaining ?? (r.loading ? '…' : '—');
-    return {label:r.label, value, stale:stale(r,now), suffix};
+    return {label:r.label, value, used:pick?.used ?? null, stale:stale(r,now), suffix};
   });
 }

@@ -1,7 +1,7 @@
 import { View, div, svg } from 'gpui-kit';
 import { h_flex, v_flex } from 'gpui-base';
 import { appHome, checking, exec, home, layout, props, readTextFile, run, theme, window } from 'herdr';
-import { Usage, stale, summary, visible, windowState } from './model.js';
+import { Usage, stale, summary, visible, windowState, compactSegments, quotaGauge } from './model.js';
 
 // Herdr shares one module per source version. Keep only display data and the
 // in-flight flag here, never a context, raw helper output or disk cache.
@@ -25,14 +25,27 @@ function metric(t, label, value) {
     .child(text(value ?? 'Unknown',t.foreground).font_medium().max_w('60%'));
 }
 
-function gauge(t, w, now) {
+function segments(t, gauge, count, compact, old) {
+  const bar = h_flex().flex_none().gap(2).h(compact ? 10 : 6);
+  for (let i = 0; i < count; i++) {
+    const block = div().h_full().rounded(compact ? 1 : 2);
+    if (compact) block.w(4).flex_none();
+    else block.flex_1();
+    if (i < gauge.filled) block.bg(old ? t.muted : t[gauge.tone]);
+    else if (compact) block.border(1).border_color(t.dim);
+    else block.bg(t.border);
+    bar.child(block);
+  }
+  return bar;
+}
+
+function gauge(t, w, now, old) {
   const {expired, value} = windowState(w, now);
-  const color = w.used >= 90 ? t.ansi1 : w.used >= 75 ? t.ansi3 : t.accent;
+  const reading = !expired && quotaGauge(w.used,5);
   const reset = expired ? 'Reset passed · refresh' : w.reset === null ? 'Reset unknown' : `Resets ${localTime(w.reset)}`;
   return v_flex().flex_none().gap(5)
     .child(metric(t,w.label,value === '—' ? 'Unknown' : `${value} used`))
-    .when(value !== '—', el => el.child(div().h(6).rounded(3).bg(t.border)
-      .when(w.used > 0, bar => bar.child(div().h_full().w(`${Math.min(100,w.used)}%`).rounded(3).bg(color)))))
+    .when(Boolean(reading), el => el.child(segments(t,reading,5,false,old)))
     .child(h_flex().gap(4).text_size(11.5)
       .child(text(reset,expired ? t.ansi3 : t.dim).flex_1())
       .when(!expired && w.reset !== null, el => el.child(text(duration(w.reset - now),t.muted).flex_none())));
@@ -49,7 +62,7 @@ function account(t, row, now) {
   const data = v_flex().gap(13).when(old, el => el.opacity(0.62));
   if (row.windows) {
     if (!row.windows.length) data.child(text('No limits reported',t.muted));
-    for (const w of row.windows) data.child(gauge(t,w,now));
+    for (const w of row.windows) data.child(gauge(t,w,now,old));
     if (row.id === 'codex') data.child(metric(t,'Codex credits',row.credits));
   } else {
     data.child(metric(t,'Remaining (USD)',row.remaining).text_size(14).font_semibold())
@@ -59,7 +72,8 @@ function account(t, row, now) {
 }
 
 function reminder(t, now) {
-  const rail = layout()?.children?.find(n => n.id === 'sidebar')?.size?.px < 160;
+  const width = layout()?.children?.find(n => n.id === 'sidebar')?.size?.px ?? 268;
+  const rail = width < 160;
   const cells = summary(usage.rows,now);
   const hint = cells.map(c => `${c.label}${c.suffix ? ' ' + c.suffix : ''}: ${c.value}${c.stale ? ' (stale)' : ''}`).join('\n');
   const button = h_flex().id('usage-open').size_full().px(8).gap(6).items_center().justify_center()
@@ -72,9 +86,16 @@ function reminder(t, now) {
   if (rail || !cells.length) return button
     .child(svg('mods/account-usage/usage.svg').size(15).text_color(t.muted))
     .when(!rail, el => el.child(text(usage.error ?? (usage.busy ? 'Checking usage…' : 'Usage · open to refresh'),t.muted).text_size(12)));
-  for (const c of cells) button.child(v_flex().flex_1().min_w(0).items_center().gap(1)
-    .child(text(c.label + (c.suffix ? ' ' + c.suffix : ''),t.dim).text_size(11))
-    .child(text((c.stale ? '~' : '') + c.value,c.stale ? t.muted : t.foreground).text_size(13).font_medium()));
+  const count = compactSegments(width,cells);
+  for (const c of cells) {
+    const reading = quotaGauge(c.used,count);
+    const color = c.stale || c.value === '—' || c.value === '…' ? t.muted : t[reading?.tone ?? 'ansi2'];
+    button.child(v_flex().flex_1().min_w(0).items_center().gap(1)
+      .child(text(c.label + (c.suffix ? ' ' + c.suffix : ''),t.dim).text_size(11))
+      .child(h_flex().max_w('100%').items_center().gap(5)
+        .when(Boolean(count && reading), el => el.child(segments(t,reading,count,true,c.stale)))
+        .child(text((c.stale ? '~' : '') + c.value,color).text_size(13).font_medium())));
+  }
   return button;
 }
 

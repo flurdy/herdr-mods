@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Usage, summary, windowState, stale, money, visible } from '../mods/account-usage/model.js';
+import { Usage, summary, windowState, stale, money, visible, quotaGauge, compactSegments } from '../mods/account-usage/model.js';
 
 const now = Date.parse('2026-03-04T09:00:00.000Z');
 const reset = new Date(now + 3600000).toISOString();
@@ -57,6 +57,30 @@ test('manual refresh, single flight, fixed local helpers and no secondary accoun
   assert.equal(stale(claude,now+900000),true);
   assert.equal(windowState(claude.windows[1],now+3600000).expired,true);
   assert.equal(summary(usage.rows,now+3600000)[0].value,'—');
+});
+
+test('Pi account gauges round before choosing colour and rounding up the filled share', () => {
+  for (const [used, tone, five, three] of [
+    [0,'ansi2',0,0], [0.49,'ansi2',0,0], [0.5,'ansi2',1,1], [20,'ansi2',1,1],
+    [39.49,'ansi2',2,2], [39.5,'ansi3',2,2], [40,'ansi3',2,2], [42,'ansi3',3,2],
+    [74.49,'ansi3',4,3], [74.5,'ansi1',4,3], [75,'ansi1',4,3], [104,'ansi1',5,3],
+  ]) {
+    assert.deepEqual(quotaGauge(used,5),{tone,filled:five});
+    assert.deepEqual(quotaGauge(used,3),{tone,filled:three});
+  }
+  assert.equal(quotaGauge(null,5),null);
+  assert.equal(quotaGauge(NaN,5),null);
+});
+
+test('compact gauges shrink together before losing the values; no gauges for dollars or expired readings', async () => {
+  const {usage,refresh} = fixture();
+  await refresh();
+  const cells = summary(usage.rows,now);
+  assert.deepEqual(cells.map(c=>c.used),[0,73.4,null]);
+  assert.deepEqual([275,230,185].map(px=>compactSegments(px,cells)),[5,3,0]);
+  assert.equal(compactSegments(185,cells.slice(0,2)),5);
+  assert.equal(compactSegments(275,[...cells.slice(1),{used:45.123456,value:'45.123456%'}]),0);
+  assert.ok(summary(usage.rows,now+3600000).every(c=>c.used===null));
 });
 
 test('Claude only switches to an urgent, higher all-models week or a usable fallback', async () => {
