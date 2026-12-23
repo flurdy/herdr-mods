@@ -78,7 +78,7 @@ function reminder(t, now) {
   const hint = cells.map(c => `${c.label}${c.suffix ? ' ' + c.suffix : ''}: ${c.value}${c.stale ? ' (stale)' : ''}`).join('\n');
   const button = h_flex().id('usage-open').size_full().px(8).gap(6).items_center().justify_center()
     .border_t(1).border_color(t.border).cursor_pointer().hover(s => s.bg(t.hover))
-    .role('button').accessibility_label('Open usage').tooltip(hint || 'Open usage')
+    .role('button').accessibility_label(hint ? `Open usage: ${hint}` : 'Open usage').tooltip(hint || 'Open usage')
     .on_click(() => {
       run('layout.select',{stack:'panel-body',child:'usage'});
       run('layout.show',{id:'panel'});
@@ -89,12 +89,15 @@ function reminder(t, now) {
   const count = compactSegments(width,cells);
   for (const c of cells) {
     const reading = quotaGauge(c.used,count);
-    const color = c.stale || c.value === '—' || c.value === '…' ? t.muted : t[reading?.tone ?? 'ansi2'];
+    const label = count === 3 && c.label === 'OpenRouter' ? 'OR' : c.label;
+    const value = count === 3 ? c.compact ?? c.value : c.value;
+    const line = h_flex().h(18).max_w('100%').items_center().gap(3);
+    if (c.stale) line.child(text('~',t.muted).text_size(11));
+    if (reading) line.child(segments(t,reading,count,true,c.stale));
+    else line.child(text(value,c.stale || !c.compact ? t.muted : t.ansi2).text_size(13).font_medium());
     button.child(v_flex().flex_1().min_w(0).items_center().gap(1)
-      .child(text(c.label + (c.suffix ? ' ' + c.suffix : ''),t.dim).text_size(11))
-      .child(h_flex().max_w('100%').items_center().gap(5)
-        .when(Boolean(count && reading), el => el.child(segments(t,reading,count,true,c.stale)))
-        .child(text((c.stale ? '~' : '') + c.value,color).text_size(13).font_medium())));
+      .child(text(label + (c.suffix ? ' ' + c.suffix : ''),t.dim).text_size(11))
+      .child(line));
   }
   return button;
 }

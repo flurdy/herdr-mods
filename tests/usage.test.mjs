@@ -72,15 +72,24 @@ test('Pi account gauges round before choosing colour and rounding up the filled 
   assert.equal(quotaGauge(NaN,5),null);
 });
 
-test('compact gauges shrink together before losing the values; no gauges for dollars or expired readings', async () => {
+test('narrow reminder keeps gauges, while tooltips and panel retain precise values', async () => {
   const {usage,refresh} = fixture();
   await refresh();
   const cells = summary(usage.rows,now);
   assert.deepEqual(cells.map(c=>c.used),[0,73.4,null]);
-  assert.deepEqual([275,230,185].map(px=>compactSegments(px,cells)),[5,3,0]);
+  assert.deepEqual([275,230,185,160].map(px=>compactSegments(px,cells)),[5,3,3,3]);
   assert.equal(compactSegments(185,cells.slice(0,2)),5);
-  assert.equal(compactSegments(275,[...cells.slice(1),{used:45.123456,value:'45.123456%'}]),0);
+  assert.equal(cells[2].compact,'-$12');
+  assert.equal(cells[2].value,'-$12.35');
+  assert.equal(usage.rows[3].remaining,'-$12.35');
   assert.ok(summary(usage.rows,now+3600000).every(c=>c.used===null));
+});
+
+test('compact credit rounds from the source, preserving signs and sub-dollar balances', () => {
+  for (const [raw,expected] of [['38.57','$39'],['38.499','$38'],['999.5','$1,000'],
+    ['-12.5','-$13'],['0.41','$0.41'],['-0.17','-$0.17'],['0','$0.00'],[null,null]]) {
+    assert.equal(money(raw,true),expected);
+  }
 });
 
 test('Claude only switches to an urgent, higher all-models week or a usable fallback', async () => {

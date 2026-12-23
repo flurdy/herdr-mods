@@ -22,19 +22,20 @@ function profiles(raw) {
 }
 
 // Format the helper's decimal strings directly. Never derive a balance from rounded totals.
-function decimal(value, usd) {
+function decimal(value, usd, compact = false) {
   if (typeof value !== 'string' || value.length > 384) return null;
   const parts = /^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/.exec(value);
   if (!parts || !Number.isFinite(Number(value)) || Math.abs(Number(parts[4] ?? 0)) > 324) return null;
   const digits = parts[2] + (parts[3] ?? '');
-  const end = parts[2].length + Number(parts[4] ?? 0) + 2;
+  const dollarsOnly = compact && Math.abs(Number(value)) >= 1;
+  const end = parts[2].length + Number(parts[4] ?? 0) + (dollarsOnly ? 0 : 2);
   const rounded = BigInt(end > 0 ? digits.padEnd(end, '0').slice(0, end) : '0') + (digits[end] >= '5' ? 1n : 0n);
-  const cents = String(rounded).padStart(3, '0');
-  const whole = cents.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  const fraction = usd ? cents.slice(-2) : cents.slice(-2).replace(/0+$/, '');
+  const amount = String(rounded).padStart(dollarsOnly ? 1 : 3, '0');
+  const whole = (dollarsOnly ? amount : amount.slice(0, -2)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const fraction = dollarsOnly ? '' : usd ? amount.slice(-2) : amount.slice(-2).replace(/0+$/, '');
   return `${parts[1]}${usd ? '$' : ''}${whole}${fraction ? '.' + fraction : ''}`;
 }
-export const money = value => decimal(value, true);
+export const money = (value, compact = false) => decimal(value, true, compact);
 
 function limit(label, data) {
   const used = data?.usedPercent;
@@ -64,7 +65,9 @@ function codex(report) {
 function router(report) {
   const c = report.credits;
   if (c?.unit !== 'credits') throw new Error('Invalid units');
-  return {remaining:money(c.derived?.remainingCredits), purchased:money(c.reported?.totalCredits), spent:money(c.reported?.totalUsage)};
+  const balance = c.derived?.remainingCredits;
+  return {remaining:money(balance), compact:money(balance,true),
+    purchased:money(c.reported?.totalCredits), spent:money(c.reported?.totalUsage)};
 }
 
 const errors = new Map([
@@ -184,10 +187,7 @@ export function quotaGauge(used, count) {
 export function compactSegments(width, cells) {
   if (!cells.length) return 0;
   const cell = (width - 16 - 6 * (cells.length - 1)) / cells.length;
-  // Reserve the same space for each percentage, including the stale prefix.
-  const chars = Math.max(5, ...cells.filter(c => c.used !== null).map(c => c.value.length + Number(c.stale === true)));
-  const room = cell - chars * 8 - 5; // gap before the value
-  return room >= 28 ? 5 : room >= 16 ? 3 : 0;
+  return cell >= 70 ? 5 : 3;
 }
 
 export function summary(rows, now) {
@@ -197,6 +197,6 @@ export function summary(rows, now) {
     const pick = !session || (week?.used >= 80 && week.used > session.used) ? week : session;
     const suffix = r.id === 'openrouter' ? '' : pick?.label === 'Session' ? '5h' : 'wk';
     const value = pick ? `${pick.used}%` : r.remaining ?? (r.loading ? '…' : '—');
-    return {label:r.label, value, used:pick?.used ?? null, stale:stale(r,now), suffix};
+    return {label:r.label, value, compact:r.compact, used:pick?.used ?? null, stale:stale(r,now), suffix};
   });
 }
