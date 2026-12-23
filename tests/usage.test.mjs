@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Usage, summary, windowState, stale, money } from '../mods/account-usage/model.js';
+import { Usage, summary, windowState, stale, money, visible } from '../mods/account-usage/model.js';
 
 const now = Date.parse('2026-03-04T09:00:00.000Z');
 const reset = new Date(now + 3600000).toISOString();
@@ -20,16 +20,16 @@ const result = (fields, code = 0) => ({code, stdout:JSON.stringify({schemaVersio
 function fixture(config = null, overrides = {}) {
   const calls = [];
   const usage = new Usage();
-  const refresh = () => usage.refresh(async () => config, async (cmd, args, options) => {
+  const refresh = (at = now, auto = false, shown = () => true) => usage.refresh(async () => config, async (cmd, args, options) => {
     calls.push({cmd,args,options});
     const name = args.at(-3).split('/').pop().replace('-quota','');
     if (name in overrides) return overrides[name]();
     return result(reports[name]);
-  }, '/example', now);
+  }, '/example', at, auto, shown);
   return {usage, calls, refresh};
 }
 
-test('manual refresh only, single flight, fixed local helpers and no secondary account lookup', async () => {
+test('manual refresh, single flight, fixed local helpers and no secondary account lookup', async () => {
   const {usage, calls, refresh} = fixture();
   assert.equal(calls.length, 0);
   const first = refresh();
@@ -52,11 +52,100 @@ test('manual refresh only, single flight, fixed local helpers and no secondary a
   assert.equal(router.remaining,'-$12.35');
   assert.equal(router.purchased,'$50.00');
   assert.equal(router.spent,'$62.35');
-  assert.deepEqual(summary(usage.rows,now).map(x=>x.value),['73.4%','73.4%','-$12.35']);
+  assert.deepEqual(summary(usage.rows,now).map(x=>x.value),['0%','73.4%','-$12.35']);
   assert.equal(stale(claude,now),false);
   assert.equal(stale(claude,now+900000),true);
   assert.equal(windowState(claude.windows[1],now+3600000).expired,true);
   assert.equal(summary(usage.rows,now+3600000)[0].value,'—');
+});
+
+test('Claude only switches to an urgent, higher all-models week or a usable fallback', async () => {
+  const {usage,refresh} = fixture();
+  await refresh();
+  const [session,week] = usage.rows[0].windows;
+  for (const [s,w,suffix,value] of [[5,10,'5h','5%'],[5,79,'5h','5%'],[5,80,'wk','80%'],
+    [92,85,'5h','92%'],[90,90,'5h','90%'],[null,21,'wk','21%'],[23,null,'5h','23%']]) {
+    session.used = s; week.used = w;
+    const cell = summary(usage.rows,now)[0];
+    assert.deepEqual([cell.suffix,cell.value],[suffix,value]);
+  }
+  week.used = 95; week.reset = now;
+  assert.equal(summary(usage.rows,now)[0].value,'23%');
+});
+
+test('only a visible summary or selected Usage panel counts, never the rail or hidden stack', () => {
+  const sidebar = {id:'sidebar',size:{px:270},children:[{id:'usage-summary'}]};
+  const stack = {type:'stack',active:'beads',children:[{id:'usage'},{id:'beads'}]};
+  const panel = {id:'panel',children:[stack]};
+  const tree = {children:[sidebar,panel]};
+  assert.equal(visible(tree,true),true);
+  assert.equal(visible(tree,false),false);
+  sidebar.size.px = 44;
+  assert.equal(visible(tree,true),false);
+  stack.active = 'usage';
+  assert.equal(visible(tree,false),true);
+  panel.hidden = true;
+  assert.equal(visible(tree,false),false);
+  sidebar.size.px = 270; sidebar.hidden = true;
+  assert.equal(visible(tree,true),false);
+});
+
+const period = 300000;
+const autoConfig = JSON.stringify({autoRefresh:true,openrouterProject:'test-project'});
+
+test('automatic checks require opt-in, visibility after config read, and a five-minute shared cooldown',async()=>{
+  const manual = fixture();
+  await manual.refresh(now,true);
+  assert.equal(manual.calls.length,0);
+  const {calls,refresh,usage} = fixture(autoConfig);
+  await refresh(now,true,()=>false);
+  assert.equal(calls.length,0);
+  await Promise.all([refresh(now,true),refresh(now,true)]);
+  assert.equal(calls.length,3);
+  for (const {args} of calls) assert.equal(args.includes('SECRET_API_KEY_PROJECT=test-project'),args.at(-3).includes('openrouter'));
+  assert.doesNotMatch(JSON.stringify(usage.rows),/test-project/);
+  await refresh(now+period-1,true);
+  assert.equal(calls.length,3);
+  await refresh(now+period,true);
+  assert.equal(calls.length,6);
+  await refresh(now+period+1000);
+  assert.equal(calls.length,9);
+});
+
+test('fast reports publish while slow ones are still pending',async()=>{
+  let finish;
+  const {usage,refresh} = fixture(autoConfig,{claude:()=>new Promise(resolve=>{finish=resolve})});
+  const task = refresh(now,true);
+  await new Promise(setImmediate);
+  assert.equal(usage.busy,true);
+  assert.equal(usage.rows[3].remaining,'-$12.35');
+  assert.equal(usage.rows[0].loading,true);
+  finish(result(reports.claude));
+  await task;
+  assert.equal(usage.busy,false);
+  assert.equal(usage.rows[0].windows.length,3);
+});
+
+test('back off individual failures and stop automatic Claude checks on unexpected responses',async()=>{
+  const {calls,refresh} = fixture(autoConfig,{
+    claude:()=>result({...reports.claude,status:'error',error:{kind:'unexpected-response'}},1),
+    codex:()=>{throw new Error('timeout')},
+  });
+  for (let i=0;i<=3;i++) await refresh(now+i*period,true);
+  const count = name => calls.filter(c=>c.args.at(-3).includes(name)).length;
+  assert.equal(count('claude'),1);
+  assert.equal(count('codex'),3);
+  assert.equal(count('openrouter'),4);
+});
+
+test('invalid project selectors and non-boolean opt-in fail closed',async()=>{
+  for (const config of [{autoRefresh:'true'}, {autoRefresh:true,openrouterProject:'bad=value'},
+    {openrouterProject:'../bad'}, {openrouterProject:42}, {openrouterProject:''}]) {
+    const {calls,usage,refresh} = fixture(JSON.stringify(config));
+    await refresh();
+    assert.equal(calls.length,0);
+    assert.ok(usage.error);
+  }
 });
 
 test('unknown is not zero; no weekly substitution, expired readings or invented credits', async () => {

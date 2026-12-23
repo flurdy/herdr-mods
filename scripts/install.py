@@ -4,6 +4,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -293,6 +294,25 @@ def enable_panel(home, write, upgrade):
             new.replace(dest)
 
 
+def configure_usage(home, write):
+    app_folders(home)
+    dest = home / "account-usage.json"
+    if dest.exists() or dest.is_symlink():
+        raise ValueError(f"Refusing to replace existing Usage settings: {dest}")
+    project = os.environ.get("SECRET_API_KEY_PROJECT", "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", project):
+        raise ValueError("Missing or invalid SECRET_API_KEY_PROJECT selector")
+    print(
+        f"Create {dest} with five-minute refresh while visible and the keyring "
+        "project name from SECRET_API_KEY_PROJECT (no credentials)"
+    )
+    if write:
+        settings = {"autoRefresh": True, "openrouterProject": project}
+        fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as output:
+            output.write(json.dumps(settings, indent=2) + "\n")
+
+
 def check():
     scratch = ROOT / ".artifacts"
     scratch.mkdir(exist_ok=True)
@@ -317,6 +337,9 @@ def main(action):
         check()
         return
     home = Path(os.environ.get("HERDR_APP_HOME", Path.home() / ".config/herdr-app"))
+    if action in ("usage-config-plan", "configure-usage"):
+        configure_usage(home, write=action == "configure-usage")
+        return
     for upgrade in ("changes", "panels", "spaces", "usage"):
         if action in (f"{upgrade}-plan", f"enable-{upgrade}"):
             enable_panel(home, write=action.startswith("enable-"), upgrade=upgrade)

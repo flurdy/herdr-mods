@@ -1,4 +1,4 @@
-// The configuration selects adapters, never executables, arguments or credential locations.
+// The configuration selects adapters and a keyring project, never executables or credentials.
 const providers = new Map([
   ['claude', {label:'Claude', source:'claude-code-usage', parse:claude}],
   ['claude-secondary', {label:'Claude · second profile'}],
@@ -7,15 +7,18 @@ const providers = new Map([
 ]);
 
 function profiles(raw) {
-  const config = raw === null ? {providers:[...providers.keys()]} : JSON.parse(raw);
-  const {providers:ids, labels = {}} = config;
-  if (Object.keys(config).some(k => k !== 'providers' && k !== 'labels') || !Array.isArray(ids) ||
+  const config = raw === null ? {autoRefresh:false} : JSON.parse(raw);
+  const {providers:ids = [...providers.keys()], labels = {}, autoRefresh = false, openrouterProject} = config;
+  if (!Object.keys(config).length || Object.keys(config).some(k => !['providers','labels','autoRefresh','openrouterProject'].includes(k)) ||
+      typeof autoRefresh !== 'boolean' || (openrouterProject !== undefined &&
+        (typeof openrouterProject !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(openrouterProject))) || !Array.isArray(ids) ||
       new Set(ids).size !== ids.length || !ids.every(id => providers.has(id)) ||
       !labels || typeof labels !== 'object' || Array.isArray(labels) || Object.entries(labels).some(([id, label]) =>
         !providers.has(id) || typeof label !== 'string' || !label.trim() || label.length > 40 || /[\u0000-\u001f\u007f]/.test(label))) {
     throw new Error('Invalid configuration');
   }
-  return ids.map(id => ({id, ...providers.get(id), label:labels[id] ?? providers.get(id).label}));
+  const entries = ids.map(id => ({id, ...providers.get(id), label:labels[id] ?? providers.get(id).label}));
+  return {entries, autoRefresh, openrouterProject};
 }
 
 // Format the helper's decimal strings directly. Never derive a balance from rounded totals.
@@ -77,18 +80,25 @@ const overrides = [
   'CODEX_HOME', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'CODEX_API_KEY', 'CODEX_ACCESS_TOKEN', 'OPENROUTER_API_KEY',
 ].flatMap(name => ['-u', name]);
 
-async function read({id, label, source, parse}, exec, home, now) {
+async function read({id, label, source, parse}, exec, home, now, project) {
   const row = {id, label};
   if (!source) return {...row, error:'Unavailable · separate environment'};
   try {
     // Only the default host profiles, even when Herdr was opened from a project shell.
-    const args = [...overrides, `${home}/bin/${id}-quota`, '--timeout-ms','10000'];
+    const args = [...overrides];
+    if (id === 'openrouter' && project) args.push(`SECRET_API_KEY_PROJECT=${project}`);
+    args.push(`${home}/bin/${id}-quota`, '--timeout-ms','10000');
     const result = await exec('/usr/bin/env', args, {cwd:home, timeout:13000});
     if (result.code === 127 || result.code === 126) return {...row,error:'Helper or Node unavailable'};
     if (result.stdout.length > 65536) throw new Error('Oversize');
     const data = JSON.parse(result.stdout);
     if (data.schemaVersion !== 1 || data.source !== source) throw new Error('Unexpected source');
-    if (result.code !== 0 || data.status !== 'ok') return {...row, error:errors.get(data.error?.kind) ?? 'Usage unavailable'};
+    if (result.code !== 0 || data.status !== 'ok') {
+      const kind = data.error?.kind;
+      // Like Pi, never keep calling Claude if /usage might have invoked a model.
+      const stopped = id === 'claude' && kind === 'unexpected-response';
+      return {...row, stopped, error:stopped ? 'Unexpected response · auto checks paused' : errors.get(kind) ?? 'Usage unavailable'};
+    }
     const at = typeof data.fetchedAt === 'string' ? Date.parse(data.fetchedAt) : NaN;
     if (!Number.isFinite(at) || at > now + 30000) throw new Error('Invalid timestamp');
     return {...row, at, ...parse(data)};
@@ -97,22 +107,61 @@ async function read({id, label, source, parse}, exec, home, now) {
   }
 }
 
+// Stack children and hidden columns stay mounted. Only a visible reading warrants a check.
+export function visible(node, compact) {
+  if (!node || node.hidden) return false;
+  if (compact && node.id === 'sidebar' && node.size?.px < 160) return false;
+  if (node.id === (compact ? 'usage-summary' : 'usage')) return true;
+  return (node.children ?? []).some(child => (node.type !== 'stack' || node.active === child.id) && visible(child,compact));
+}
+
+const period = 5 * 60000;
 export class Usage {
   busy = false;
   rows = [];
   error = null;
-  async refresh(config, exec, home, now = Date.now()) {
-    if (this.busy) return;
+  revision = 0;
+  next = 0;
+  retry = new Map();
+
+  async refresh(config, exec, home, now = Date.now(), automatic = false, shown = () => true) {
+    if (this.busy || (automatic && now < this.next)) return;
     this.busy = true;
+    this.revision++;
     try {
-      const entries = profiles(await config());
-      this.rows = await Promise.all(entries.map(entry => read(entry, exec, home, now)));
+      const {entries, autoRefresh, openrouterProject} = profiles(await config());
+      if (automatic && !shown()) return;
+      this.automatic = autoRefresh;
+      this.next = autoRefresh ? now + period : Infinity;
+      if (automatic && !autoRefresh) return;
       this.error = entries.length ? null : 'No providers enabled';
+      const previous = new Map(this.rows.map(row => [row.id, row]));
+      this.rows = entries.map(({id,label}) => ({id,label,loading:true}));
+      await Promise.all(entries.map(async (entry,i) => {
+        const {id,label} = entry;
+        const backoff = this.retry.get(id);
+        if (automatic && backoff?.until > now) {
+          this.rows[i] = {id,label,error:backoff.error};
+          return;
+        }
+        const last = previous.get(id);
+        if (last?.at && last.label === label) this.rows[i] = last;
+        const row = await read(entry,exec,home,now,openrouterProject);
+        if (entry.source && row.error) {
+          const delay = Math.min((backoff?.delay ?? period / 2) * 2, 30 * 60000);
+          this.retry.set(id,{delay,until:row.stopped ? Infinity : now + delay,error:row.error});
+        } else this.retry.delete(id);
+        this.rows[i] = row;
+        this.revision++;
+      }));
     } catch {
+      this.next = Infinity;
+      this.automatic = false;
       this.rows = [];
       this.error = 'Check account-usage.json';
     } finally {
       this.busy = false;
+      this.revision++;
     }
   }
 }
@@ -126,8 +175,11 @@ export function windowState(w, now) {
 
 export function summary(rows, now) {
   return rows.filter(r => r.id !== 'claude-secondary').map(r => {
-    const week = r.windows?.find(w => w.label === 'Weekly');
-    const value = week ? windowState(week, now).value : r.remaining ?? '—';
-    return {label:r.label, value, stale:stale(r,now), weekly:r.id !== 'openrouter'};
+    const current = label => r.windows?.find(w => w.label === label && w.used !== null && !windowState(w,now).expired);
+    const week = current('Weekly'), session = current('Session');
+    const pick = !session || (week?.used >= 80 && week.used > session.used) ? week : session;
+    const suffix = r.id === 'openrouter' ? '' : pick?.label === 'Session' ? '5h' : 'wk';
+    const value = pick ? `${pick.used}%` : r.remaining ?? (r.loading ? '…' : '—');
+    return {label:r.label, value, stale:stale(r,now), suffix};
   });
 }

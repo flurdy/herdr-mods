@@ -1,7 +1,7 @@
 import { View, div, svg } from 'gpui-kit';
 import { h_flex, v_flex } from 'gpui-base';
-import { appHome, checking, exec, home, layout, props, readTextFile, run, theme } from 'herdr';
-import { Usage, stale, summary, windowState } from './model.js';
+import { appHome, checking, exec, home, layout, props, readTextFile, run, theme, window } from 'herdr';
+import { Usage, stale, summary, visible, windowState } from './model.js';
 
 // Herdr shares one module per source version. Keep only display data and the
 // in-flight flag here, never a context, raw helper output or disk cache.
@@ -45,7 +45,7 @@ function account(t, row, now) {
       .child(text(row.label,t.foreground).flex_1().font_semibold().text_size(14))
       .when(row.at != null, el => el.child(text(`${old ? 'Stale' : 'Updated'} · ${localTime(row.at)}`,old ? t.ansi3 : t.dim)
         .text_size(11).flex_none())));
-  if (row.error) return card.child(text(row.error,t.muted).text_size(12));
+  if (row.loading || row.error) return card.child(text(row.error ?? 'Checking…',t.muted).text_size(12));
   const data = v_flex().gap(13).when(old, el => el.opacity(0.62));
   if (row.windows) {
     if (!row.windows.length) data.child(text('No limits reported',t.muted));
@@ -61,7 +61,7 @@ function account(t, row, now) {
 function reminder(t, now) {
   const rail = layout()?.children?.find(n => n.id === 'sidebar')?.size?.px < 160;
   const cells = summary(usage.rows,now);
-  const hint = cells.map(c => `${c.label}${c.weekly ? ' weekly' : ''}: ${c.value}${c.stale ? ' (stale)' : ''}`).join('\n');
+  const hint = cells.map(c => `${c.label}${c.suffix ? ' ' + c.suffix : ''}: ${c.value}${c.stale ? ' (stale)' : ''}`).join('\n');
   const button = h_flex().id('usage-open').size_full().px(8).gap(6).items_center().justify_center()
     .border_t(1).border_color(t.border).cursor_pointer().hover(s => s.bg(t.hover))
     .role('button').accessibility_label('Open usage').tooltip(hint || 'Open usage')
@@ -71,9 +71,9 @@ function reminder(t, now) {
     });
   if (rail || !cells.length) return button
     .child(svg('mods/account-usage/usage.svg').size(15).text_color(t.muted))
-    .when(!rail, el => el.child(text(usage.error ?? 'Usage · open to refresh',t.muted).text_size(12)));
+    .when(!rail, el => el.child(text(usage.error ?? (usage.busy ? 'Checking usage…' : 'Usage · open to refresh'),t.muted).text_size(12)));
   for (const c of cells) button.child(v_flex().flex_1().min_w(0).items_center().gap(1)
-    .child(text(c.label + (c.weekly ? ' wk' : ''),t.dim).text_size(11))
+    .child(text(c.label + (c.suffix ? ' ' + c.suffix : ''),t.dim).text_size(11))
     .child(text((c.stale ? '~' : '') + c.value,c.stale ? t.muted : t.foreground).text_size(13).font_medium()));
   return button;
 }
@@ -82,23 +82,39 @@ export default class AccountUsage extends View {
   init(_props, cx) {
     usage ??= new Usage();
     this.compact = props()?.compact === true;
-    if (!checking()) cx.timer.every(30000, cx => {
-      if (usage.rows.length) cx.notify(); // Age the display only. Never poll helpers.
+    if (checking()) return;
+    // Each copy invalidates only its own description. A window repaint alone
+    // need not rebuild either one when an asynchronous helper finishes.
+    cx.timer.every(1000, cx => {
+      const now = Date.now();
+      const changed = this.drawn !== usage.revision || (usage.rows.length && now >= this.ageAt);
+      const due = !usage.busy && now >= usage.next;
+      if ((!changed && !due) || !this.shown()) return;
+      if (changed) cx.notify();
+      if (due) this.refresh(cx,true);
     });
   }
 
-  refresh(cx) {
+  shown() {
+    return window()?.visible && visible(layout(),this.compact);
+  }
+
+  refresh(cx, automatic = false) {
     if (checking() || usage.busy) return;
     cx.spawn(async cx => {
-      const task = usage.refresh(() => readTextFile(`${appHome()}/account-usage.json`), exec, home());
+      if (automatic && !this.shown()) return;
+      const config = () => readTextFile(`${appHome()}/account-usage.json`);
+      const task = usage.refresh(config,exec,home(),Date.now(),automatic,() => this.shown());
       cx.notify();
       await task;
-      globalThis.window.refresh(); // Both layout blocks need the same completed snapshot.
+      cx.notify();
     });
   }
 
   render() {
     const t = theme(), now = Date.now();
+    this.drawn = usage.revision;
+    this.ageAt = now + 30000;
     if (this.compact) return reminder(t,now);
     const refresh = h_flex().id('usage-refresh').h(26).px(8).items_center().rounded(6)
       .role('button').accessibility_label('Refresh usage').disabled(usage.busy)
@@ -113,6 +129,7 @@ export default class AccountUsage extends View {
       .child(h_flex().h(40).px(12).flex_none().items_center().border_b(1).border_color(t.border)
         .child(div().flex_1().font_semibold().child('Usage')).child(refresh))
       .child(list)
-      .child(text('Host accounts  ·  Local time  ·  Manual refresh',t.dim).text_size(11).flex_none().px(12).py(7));
+      .child(text(`Host accounts  ·  Local time  ·  ${usage.automatic ? 'Every 5 min' : 'Manual refresh'}`,t.dim)
+        .text_size(11).flex_none().px(12).py(7));
   }
 }

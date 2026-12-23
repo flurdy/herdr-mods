@@ -6,7 +6,7 @@ The portable source of the `inbox-trial` layout for Herdr App 0.1.21. Third-part
 - **T3 Inbox** lists pinned agents, requests for input, Working, recent finished/idle cards, Snoozed and Settled. Working starts expanded and remembers your choice. Alt+↑/↓ follows that order, including folded agents.
 - **Huntaway Inbox** adds a draggable bell on the right. Blocked agents come before completed ones.
 - **Workspace Tabs** offers **Files**, **Changes**, **Beads** and **Usage** regardless of the welcome-screen choice. Each Space remembers its open panel or stays closed. [Git and Beads](docs/workspace-changes.md).
-- **[Usage](docs/usage.md)** shows weekly usage and account credit at the bottom left. Click it for limit bars and reset times on the right. Only **Refresh** queries providers.
+- **[Usage](docs/usage.md)** shows the relevant Claude limit, Codex weekly usage and OpenRouter credit at the bottom left. Click for bars and resets on the right. Refresh manually or opt into five-minute checks while visible.
 
 ## Installation
 

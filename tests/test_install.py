@@ -49,8 +49,10 @@ class Installation(unittest.TestCase):
             (self.home / name).mkdir()
         (self.home / "keys.json").write_text('{"global":{"ctrl-shift-s":"terminal"}}')
 
-    def make(self, *args, success=True):
-        env = dict(os.environ, HERDR_APP_HOME=str(self.home))
+    def make(self, *args, success=True, project="example-project"):
+        env = dict(
+            os.environ, HERDR_APP_HOME=str(self.home), SECRET_API_KEY_PROJECT=project
+        )
         for name in ("MAKEFLAGS", "MAKEOVERRIDES", "MFLAGS", "EXPECT_PLAN_SHA256"):
             env.pop(name, None)
         result = subprocess.run(
@@ -129,6 +131,27 @@ class Installation(unittest.TestCase):
         dest.write_text(json.dumps(layout))
         self.make("enable-spaces", success=False)
         self.assertEqual(json.loads(dest.read_text()), layout)
+
+    def test_local_usage_setup_is_exclusive_and_never_echoes_the_project(self):
+        dest = self.home / "account-usage.json"
+        self.assertNotIn(b"example-project", self.make("usage-config-plan"))
+        self.assertFalse(dest.exists())
+        for project in ("", "invalid value", "bad=project", "../wrong", "x" * 129):
+            self.make("configure-usage", success=False, project=project)
+            self.assertFalse(dest.exists())
+        dest.symlink_to(self.home / "missing")
+        self.make("configure-usage", success=False)
+        self.assertFalse((self.home / "missing").exists())
+        dest.unlink()
+        self.assertNotIn(b"example-project", self.make("configure-usage"))
+        self.assertEqual(dest.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(
+            json.loads(dest.read_text()),
+            {"autoRefresh": True, "openrouterProject": "example-project"},
+        )
+        before = dest.read_bytes()
+        self.make("configure-usage", success=False, project="different")
+        self.assertEqual(dest.read_bytes(), before)
 
     def test_usage_upgrade_adds_pair_without_changing_split_or_existing_panels(self):
         dest = self.home / LAYOUT
