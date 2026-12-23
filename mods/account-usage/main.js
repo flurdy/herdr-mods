@@ -75,7 +75,8 @@ function reminder(t, now) {
   const width = layout()?.children?.find(n => n.id === 'sidebar')?.size?.px ?? 268;
   const rail = width < 160;
   const cells = summary(usage.rows,now,width);
-  const hint = cells.map(c => `${c.label}${c.suffix ? ' ' + c.suffix : ''}: ${c.value}${c.stale ? ' (stale)' : ''}`).join('\n');
+  const hint = cells.flatMap(c => c.week ? [c,c.week] : [c])
+    .map(c => `${c.label}${c.suffix ? ' ' + c.suffix : ''}: ${c.value}${c.stale ? ' (stale)' : ''}`).join('\n');
   const button = h_flex().id('usage-open').size_full().px(8).gap(6).items_center().justify_center()
     .border_t(1).border_color(t.border).cursor_pointer().hover(s => s.bg(t.hover))
     .role('button').accessibility_label(hint ? `Open usage: ${hint}` : 'Open usage').tooltip(hint || 'Open usage')
@@ -87,16 +88,21 @@ function reminder(t, now) {
     .child(svg('mods/account-usage/usage.svg').size(15).text_color(t.muted))
     .when(!rail, el => el.child(text(usage.error ?? (usage.busy ? 'Checking usage…' : 'Usage · open to refresh'),t.muted).text_size(12)));
   const count = compactSegments(width,cells);
+  const paired = cells.some(c => c.week);
+  const short = count === 3 || (paired && cells.length === 3 && width < 320);
+  const limit = c => h_flex().items_center().gap(3)
+    .child(text(c.suffix,t.muted).text_size(11).flex_none())
+    .child(segments(t,quotaGauge(c.used,count),count,true,c.stale));
   for (const c of cells) {
-    const reading = quotaGauge(c.used,count);
-    const label = count === 3 && c.label === 'OpenRouter' ? 'OR' : c.label;
-    const value = count === 3 ? c.compact ?? c.value : c.value;
-    const line = h_flex().h(18).max_w('100%').items_center().gap(3);
-    if (c.stale) line.child(text('~',t.muted).text_size(11));
-    if (reading) line.child(segments(t,reading,count,true,c.stale));
+    const label = short && c.label === 'OpenRouter' ? 'OR' : c.label;
+    const value = short ? c.compact ?? c.value : c.value;
+    const line = h_flex().h(18).max_w('100%').items_center().gap(c.week ? 9 : 3);
+    if (c.week) line.child(limit(c)).child(limit(c.week));
+    else if (c.used !== null) line.child(segments(t,quotaGauge(c.used,count),count,true,c.stale));
     else line.child(text(value,c.stale || !c.compact ? t.muted : t.ansi2).text_size(13).font_medium());
-    button.child(v_flex().flex_1().min_w(0).items_center().gap(1)
-      .child(text(label + (c.suffix ? ' ' + c.suffix : ''),t.dim).text_size(11))
+    const heading = !paired && c.suffix ? `${label} ${c.suffix}` : label;
+    button.child(v_flex().flex_1().flex_grow(c.week ? 2 : 1).min_w(0).items_center().gap(1)
+      .child(text((c.stale ? '~' : '') + heading,t.dim).text_size(11))
       .child(line));
   }
   return button;

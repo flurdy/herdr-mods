@@ -186,12 +186,13 @@ export function quotaGauge(used, count) {
 
 export function compactSegments(width, cells) {
   if (!cells.length) return 0;
-  const cell = (width - 16 - 6 * (cells.length - 1)) / cells.length;
-  return cell >= 70 ? 5 : 3;
+  const paired = cells.some(c => c.week);
+  const cell = (width - 16 - 6 * (cells.length - 1)) / (cells.length + Number(paired));
+  return cell >= (paired ? 55 : 70) ? 5 : 3;
 }
 
 export function summary(rows, now, width = 0) {
-  return rows.filter(r => r.id !== 'claude-secondary').flatMap(r => {
+  return rows.filter(r => r.id !== 'claude-secondary').map(r => {
     const current = label => r.windows?.find(w => w.label === label && w.used !== null && !windowState(w,now).expired);
     const week = current('Weekly'), session = current('Session');
     const cell = pick => {
@@ -199,7 +200,7 @@ export function summary(rows, now, width = 0) {
       const value = pick ? `${pick.used}%` : r.remaining ?? (r.loading ? '…' : '—');
       return {label:r.label, value, compact:r.compact, used:pick?.used ?? null, stale:stale(r,now), suffix};
     };
-    if (width >= 320 && r.id === 'claude' && session && week) return [cell(session), cell(week)];
+    if (width >= 230 && r.id === 'claude' && session && week) return {...cell(session), week:cell(week)};
     return cell(!session || (week?.used >= 80 && week.used > session.used) ? week : session);
   });
 }

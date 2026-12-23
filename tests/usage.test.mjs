@@ -106,26 +106,29 @@ test('Claude only switches to an urgent, higher all-models week or a usable fall
   assert.equal(summary(usage.rows,now)[0].value,'23%');
 });
 
-test('at 320px Claude shows both current windows in order without querying again', async () => {
+test('from 230px one Claude group holds both windows without querying again', async () => {
   const {usage,refresh,calls} = fixture();
   await refresh();
   const [claude] = usage.rows;
   const [session,week] = claude.windows;
-  const values = width => summary(usage.rows,now,width).map(c=>[c.label,c.suffix,c.value]);
-  const rest = [['Codex','wk','73.4%'],['OpenRouter','','-$12.35']];
-  assert.deepEqual(values(319),[['Claude','5h','0%'],...rest]);
-  assert.deepEqual(values(320),[['Claude','5h','0%'],['Claude','wk','73.4%'],...rest]);
-  assert.equal(compactSegments(320,summary(usage.rows,now,320)),5);
+  const values = width => summary(usage.rows,now,width).map(c=>[c.label,c.suffix,c.value,c.week?.value]);
+  const rest = [['Codex','wk','73.4%',undefined],['OpenRouter','','-$12.35',undefined]];
+  assert.deepEqual(values(229),[['Claude','5h','0%',undefined],...rest]);
+  for (const width of [230,269,320,480]) {
+    assert.deepEqual(values(width),[['Claude','5h','0%','73.4%'],...rest]);
+  }
+  assert.equal(compactSegments(269,summary(usage.rows,now,269)),5);
+  assert.equal(compactSegments(230,summary(usage.rows,now,230)),3);
   week.used = 91;
-  assert.deepEqual(values(319),[['Claude','wk','91%'],...rest]);
-  assert.deepEqual(values(480),[['Claude','5h','0%'],['Claude','wk','91%'],...rest]);
+  assert.deepEqual(values(229),[['Claude','wk','91%',undefined],...rest]);
+  assert.deepEqual(values(269),[['Claude','5h','0%','91%'],...rest]);
   week.reset = now;
-  assert.deepEqual(values(320),[['Claude','5h','0%'],...rest]);
+  assert.deepEqual(values(269),[['Claude','5h','0%',undefined],...rest]);
   week.reset = null;
   session.used = null;
-  assert.deepEqual(values(320),[['Claude','wk','91%'],...rest]);
+  assert.deepEqual(values(269),[['Claude','wk','91%',undefined],...rest]);
   claude.windows.shift(); // A weekly-only account has no session window at all.
-  for (const width of [185,319,320,480]) assert.deepEqual(values(width),[['Claude','wk','91%'],...rest]);
+  for (const width of [185,229,230,269,480]) assert.deepEqual(values(width),[['Claude','wk','91%',undefined],...rest]);
   assert.equal(calls.length,3);
 });
 
