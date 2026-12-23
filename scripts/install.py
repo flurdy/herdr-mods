@@ -21,7 +21,8 @@ MODS = (
     "account-usage",
     "workspace-changes",
 )
-LAYOUT = Path("layouts/inbox-trial.json")
+LAYOUT = Path("layouts/workbench.json")
+LEGACY = Path("layouts/inbox-trial.json")
 GENERATED = {"gpui-kit.d.ts", "herdr.d.ts", "jsconfig.json"}
 BACKUPS = ".herdr-mods-backup"
 
@@ -97,7 +98,7 @@ def upgraded_layout(original, upgrade="changes"):
             content.get("props", {}).pop("initialProject", None)
     if current != expected:
         raise ValueError(
-            "Unexpected inbox-trial layout; refusing to overwrite personal edits"
+            "Unexpected Workbench layout; refusing to overwrite personal edits"
         )
     return layout if old else None
 
@@ -133,6 +134,10 @@ def app_folders(home):
 
 def plan(home):
     folders = app_folders(home)
+    if os.path.lexists(home / LEGACY):
+        raise ValueError(
+            "Previous layout present; review make workbench-plan before applying"
+        )
     operations = []
     paths = [Path("mods") / name for name in MODS] + [LAYOUT]
     for relative in paths:
@@ -229,7 +234,7 @@ def enable_panel(home, write, upgrade):
     document = plan(home)
     dest = home / LAYOUT
     if dest.is_symlink() or not dest.is_file():
-        raise ValueError("Expected an existing standalone inbox-trial copy")
+        raise ValueError("Expected an existing standalone Workbench copy")
     original = dest.read_bytes()
     layout = upgraded_layout(original, upgrade)
     name, change = {
@@ -267,7 +272,7 @@ def enable_panel(home, write, upgrade):
     ):
         allowed.add(str(home / "mods/workspace-tabs"))
     if any(op["path"] not in allowed for op in document["operations"]):
-        raise ValueError("Incomplete inbox-trial installation")
+        raise ValueError("Incomplete Workbench installation")
     if not write:
         return
     with tempfile.TemporaryDirectory(dir=home, prefix="." + prefix) as scratch:
@@ -367,7 +372,7 @@ def main(action):
     stock = upgraded_layout((home / LAYOUT).read_bytes()) is not None
     panel = "stock Changes" if stock else "Workspace Changes"
     print(
-        f"Verified {len(MODS)} mods and inbox-trial ({panel}). Layout selection and keys unchanged."
+        f"Verified {len(MODS)} mods and Workbench ({panel}). Layout selection and keys unchanged."
     )
 
 

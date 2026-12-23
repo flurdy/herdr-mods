@@ -1,5 +1,5 @@
 {
-  "layout:inbox-trial": {
+  "layout:workbench": {
     "ctrl-shift-s": "t3-inbox.settle",
     "ctrl-shift-i": "huntaway-inbox.next"
   }

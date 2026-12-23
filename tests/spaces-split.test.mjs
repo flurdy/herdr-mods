@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { HEADER, splitState, toggleSplit } from '../mods/project-spaces/split.js';
 
-const layout = JSON.parse(readFileSync(new URL('../layouts/inbox-trial.json', import.meta.url)));
+const layout = JSON.parse(readFileSync(new URL('../layouts/workbench.json', import.meta.url)));
 const column = () => structuredClone(layout.children[0].children[1]);
 
 function fixture() {

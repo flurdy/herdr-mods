@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 INSTALL_TARGETS := apply-plan apply verify-apply update-plan update changes-plan enable-changes panels-plan enable-panels spaces-plan enable-spaces usage-plan enable-usage usage-config-plan configure-usage
-.PHONY: help test check $(INSTALL_TARGETS)
+.PHONY: help test check workbench-plan migrate-workbench $(INSTALL_TARGETS)
 
 help:
 	@echo "check         Test bookmarks, installer and mod loading in isolation"
@@ -9,7 +9,9 @@ help:
 	@echo "verify-apply  Verify runtime files without changing Herdr"
 	@echo "update-plan   List files that differ in standalone mod copies"
 	@echo "update        Refresh standalone mod copies, backing up replaced files"
-	@echo "changes-plan  Preview opting an existing inbox-trial copy into Workspace Changes"
+	@echo "workbench-plan  Preview migrating the previous layout to Workbench"
+	@echo "migrate-workbench  Back up and rename the layout, settings, keys and state with Herdr closed"
+	@echo "changes-plan  Preview opting an existing Workbench copy into Workspace Changes"
 	@echo "enable-changes  Back up and opt in a matching standalone layout"
 	@echo "panels-plan   Preview separate Files, Changes and Beads buttons"
 	@echo "enable-panels Back up and upgrade a standalone Workspace Changes layout"
@@ -26,6 +28,9 @@ test:
 
 check: test
 	@python3 -B scripts/install.py check
+
+workbench-plan migrate-workbench:
+	@python3 -B -m scripts.workbench $@
 
 $(INSTALL_TARGETS):
 	@python3 -B scripts/install.py $@

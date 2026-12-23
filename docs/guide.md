@@ -1,4 +1,4 @@
-# Using inbox-trial
+# Using Workbench
 
 [Quick start](../README.md#quick-start) · [Spaces](#spaces) · [Shortcuts](#keyboard-shortcuts) · [Upgrading](#upgrading)
 
@@ -9,7 +9,7 @@ Start Herdr once to initialize `~/.config/herdr-app`. For a different home, set
 
 - `make apply-plan` previews the links without writing anything. Workspace installers can bind `make apply` to that preview with `EXPECT_PLAN_SHA256`.
 - `make apply` links only missing mods and the layout. It refuses conflicting paths. It never selects a layout, edits keys or touches sessions.
-- `make verify-apply` checks the installed files. Select **inbox-trial** in Herdr when ready.
+- `make verify-apply` checks the installed files. Select **Workbench** in Herdr when ready. The layout ID is `workbench`.
 
 Keep the checkout in place: editing a linked file also edits the checkout.
 A matching standalone copy stays a copy. If it later differs, [refresh it separately](#upgrading).
@@ -48,8 +48,35 @@ The draggable Huntaway bell lists blocked agents before completed ones.
 | Ctrl+Shift+S | Settle or restore an agent | Optional |
 | Ctrl+Shift+I | Focus the first Huntaway alert | Optional |
 
-Check for conflicts before merging the two `layout:inbox-trial` bindings from
+Check for conflicts before merging the two `layout:workbench` bindings from
 [keys.json](../keys.json). It’s a fragment, **not a replacement** for your keys.
+
+## Migrating to Workbench
+
+If you used `inbox-trial`, migrate each Herdr home before the usual install or upgrade.
+The normal link installer refuses to create a second layout beside the old one.
+Fresh installations can skip this step.
+
+1. From the updated checkout run `make workbench-plan`. It only reads files. Review the listed paths. The old layout must be a supported standalone copy or the installer's original link to this checkout (even if now dangling).
+2. **Quit Herdr App** and keep it closed during migration. Leave herdr-core running. Avoid other writers and rerun the preview after quitting. The socket check is a safeguard, not a lock.
+3. Run `make migrate-workbench` once. Note the private backup directory it prints under `.herdr-mods-backup/workbench-*/`. It verifies backups before changing anything.
+4. Reopen Herdr and check the selected layout, sidebar, panel, theme and shortcuts. Run `make verify-apply` for a current installation. For older copies, see [Upgrading](#upgrading).
+
+The migration keeps the project seed and clone metadata, adds the **Workbench** title
+and carries saved clicks over byte-for-byte. It moves layout options, keyboard bindings,
+remembered sidebar width and the Spaces split. It only switches the saved selection if
+the old layout was active. It retires the old files last. No mod update is included.
+
+**If it stops:** don’t retry over a partial migration. Conflicting Workbench files or
+settings, foreign links and unrecognised layout edits need manual review. Writes are
+atomic per file, not as a group. On a write failure the helper attempts to undo its
+own changes without overwriting concurrent edits.
+
+**Rollback:** with Herdr App still closed, keep a copy of the current files. Restore
+the backed-up originals at the same relative paths in the Herdr home and set aside
+only the new `layouts/workbench.json` and `layouts/.state/workbench.json` created by
+the migration. For a linked layout, the old link also needs the previous checkout
+revision. Do not overwrite newer settings or shared data with an old backup.
 
 ## Upgrading
 

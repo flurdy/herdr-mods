@@ -2,10 +2,12 @@ import hashlib
 import json
 import os
 import shutil
+import socket
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 MODS = (
@@ -16,7 +18,8 @@ MODS = (
     "account-usage",
     "workspace-changes",
 )
-LAYOUT = Path("layouts/inbox-trial.json")
+LAYOUT = Path("layouts/workbench.json")
+LEGACY = Path("layouts/inbox-trial.json")
 BACKUPS = ".herdr-mods-backup"
 INBOX = Path("mods/t3-inbox")
 
@@ -83,6 +86,204 @@ class Installation(unittest.TestCase):
         self.assertEqual(json.loads(self.make("apply-plan"))["operations"], [])
         self.assertEqual((self.home / "keys.json").read_bytes(), before)
         self.assertFalse((self.home / "shared.json").exists())
+
+    def legacy_home(self):
+        layout = json.loads((ROOT / LAYOUT).read_bytes())
+        self.assertEqual(layout.pop("title"), "Workbench")
+        layout["cloned_from"]["name"] = "main-spaces"
+        spaces = layout["children"][0]["children"][1]["children"][0]
+        spaces["content"]["props"]["initialProject"] = {"dir": "/example"}
+        (self.home / LEGACY).write_text(json.dumps(layout))
+        return layout
+
+    def test_migration_preserves_standalone_layout_clicks_shortcuts_and_selection(self):
+        layout = self.legacy_home()
+        for name in MODS:
+            shutil.copytree(ROOT / "mods" / name, self.home / "mods" / name)
+        state = LEGACY.parent / ".state" / LEGACY.name
+        (self.home / state.parent).mkdir()
+        options = {"pane_gaps": "8", "helpers": "folded"}
+        keys = {"ctrl-shift-s": "t3-inbox.settle", "f3": "custom"}
+        split = '["project-spaces.split","inbox-trial"]'
+        width = '["sidebar.width","inbox-trial"]'
+        originals = {
+            state: {
+                "file": layout,
+                "nodes": {
+                    "sidebar": {"size": {"px": 251}},
+                    "panel-body": {"active": "usage"},
+                },
+                "theme": "example",
+            },
+            Path("settings.json"): {"layouts": {LEGACY.stem: options, "main": {}}},
+            Path("keys.json"): {"global": {}, "layout:inbox-trial": keys},
+            Path("shared.json"): {
+                "layout": LEGACY.stem,
+                split: [1, 2],
+                width: 251,
+                "other": LEGACY.stem,
+            },
+        }
+        for path, data in originals.items():
+            (self.home / path).write_text(json.dumps(data))
+        before = {p: (self.home / p).read_bytes() for p in [LEGACY, *originals]}
+        self.make("apply-plan", success=False)
+        self.make("apply", success=False)
+        preview = self.make("workbench-plan")
+        self.assertIn(b"workbench.json", preview)
+        self.assertNotIn(b"/example", preview)
+        self.assertFalse((self.home / LAYOUT).exists())
+        self.assertFalse((self.home / BACKUPS).exists())
+        self.make("migrate-workbench")
+        (backup,) = (self.home / BACKUPS).iterdir()
+        self.assertEqual(backup.stat().st_mode & 0o777, 0o700)
+        for path, data in before.items():
+            self.assertEqual((backup / path).read_bytes(), data)
+        self.assertFalse((self.home / LEGACY).exists())
+        self.assertFalse((self.home / state).exists())
+        self.assertEqual(
+            (self.home / state.with_name(LAYOUT.name)).read_bytes(), before[state]
+        )
+        self.assertEqual(
+            json.loads((self.home / LAYOUT).read_bytes()),
+            {**layout, "title": "Workbench"},
+        )
+        self.assertEqual(
+            json.loads((self.home / "settings.json").read_bytes()),
+            {"layouts": {"workbench": options, "main": {}}},
+        )
+        self.assertEqual(
+            json.loads((self.home / "keys.json").read_bytes()),
+            {"global": {}, "layout:workbench": keys},
+        )
+        self.assertEqual(
+            json.loads((self.home / "shared.json").read_bytes()),
+            {
+                "layout": "workbench",
+                '["project-spaces.split","workbench"]': [1, 2],
+                '["sidebar.width","workbench"]': 251,
+                "other": LEGACY.stem,
+            },
+        )
+        self.make("verify-apply")
+        self.assertEqual(json.loads(self.make("apply-plan"))["operations"], [])
+
+    def test_migration_recognises_only_our_old_link_and_leaves_other_layout_active(
+        self,
+    ):
+        old = self.home / LEGACY
+        old.symlink_to(ROOT / LEGACY)
+        self.make("apply", success=False)
+        shared = self.home / "shared.json"
+        shared.write_text('{"layout":"main"}')
+        self.make("migrate-workbench")
+        self.assertFalse(old.is_symlink())
+        self.assertEqual((self.home / LAYOUT).readlink(), ROOT / LAYOUT)
+        self.assertEqual(shared.read_text(), '{"layout":"main"}')
+        self.assertFalse((self.home / "settings.json").exists())
+        self.assertFalse((self.home / "layouts/.state").exists())
+
+    def test_migration_refuses_conflicts_unsafe_paths_and_running_window(self):
+        self.legacy_home()
+        dest = self.home / LAYOUT
+        state = self.home / "layouts/.state"
+        state.mkdir()
+        for path, value in [
+            (dest, "{}"),
+            (state / LAYOUT.name, "{}"),
+            (self.home / "settings.json", '{"layouts":{"workbench":{}}}'),
+            (self.home / "shared.json", '{"layout":"workbench"}'),
+            (self.home / "keys.json", '{"layout:workbench":{}}'),
+            (self.home / "keys.json", '{"global":1,"global":2}'),
+            (self.home / "keys.json", "{"),
+        ]:
+            with self.subTest(path=path):
+                path.write_text(value)
+                self.make("migrate-workbench", success=False)
+                self.assertEqual(path.read_text(), value)
+                path.unlink()
+        for path in (
+            dest,
+            state / LEGACY.name,
+            self.home / BACKUPS,
+            self.home / "keys.json",
+        ):
+            path.symlink_to(self.home / "missing")
+            self.make("migrate-workbench", success=False)
+            path.unlink()
+        with socket.socket(socket.AF_UNIX) as listener:
+            listener.bind(str(self.home / "herdr-app.sock"))
+            listener.listen()
+            self.make("workbench-plan")
+            self.make("migrate-workbench", success=False)
+        self.assertFalse((self.home / BACKUPS).exists())
+        self.assertFalse(dest.exists())
+        (self.home / LEGACY).unlink()
+        (self.home / LEGACY).symlink_to(self.home / "missing")
+        self.make("migrate-workbench", success=False)
+
+    def test_migration_detects_a_change_during_backup(self):
+        from scripts import workbench
+
+        self.legacy_home()
+        keys = self.home / "keys.json"
+        snapshot = workbench.snapshot
+
+        def changed(home):
+            if (home / BACKUPS).exists():
+                keys.write_text('{"global":{}}')
+            return snapshot(home)
+
+        with (
+            patch.object(workbench, "snapshot", changed),
+            self.assertRaisesRegex(ValueError, "changed during backup"),
+        ):
+            workbench.migrate(self.home, write=True)
+        self.assertEqual(keys.read_text(), '{"global":{}}')
+        self.assertTrue((self.home / LEGACY).exists())
+        self.assertFalse((self.home / LAYOUT).exists())
+
+    def test_migration_does_not_silently_upgrade_an_older_copy(self):
+        layout = json.loads(
+            two_panel_layout().replace('"mod": "workspace-changes"', '"mod": "changes"')
+        )
+        layout.pop("title")
+        (self.home / LEGACY).write_text(json.dumps(layout))
+        self.make("migrate-workbench")
+        self.assertEqual(
+            json.loads((self.home / LAYOUT).read_bytes()),
+            {**layout, "title": "Workbench"},
+        )
+        self.make("workbench-plan", success=False)
+
+    def test_migration_rolls_back_a_failed_retirement(self):
+        from scripts import workbench
+
+        self.legacy_home()
+        old = self.home / LEGACY
+        original = old.read_bytes()
+        shared = self.home / "shared.json"
+        shared.write_text('{"layout":"inbox-trial"}')
+        state = self.home / "layouts/.state" / LEGACY.name
+        state.parent.mkdir()
+        state.write_bytes(b'{"nodes":{}}\n')
+        unlink = Path.unlink
+
+        def interrupt(path, *args, **kwargs):
+            if path == old:
+                raise OSError("interrupted")
+            return unlink(path, *args, **kwargs)
+
+        with (
+            patch.object(Path, "unlink", interrupt),
+            self.assertRaisesRegex(OSError, "interrupted"),
+        ):
+            workbench.migrate(self.home, write=True)
+        self.assertEqual(old.read_bytes(), original)
+        self.assertEqual(shared.read_text(), '{"layout":"inbox-trial"}')
+        self.assertEqual(state.read_bytes(), b'{"nodes":{}}\n')
+        self.assertFalse(state.with_name(LAYOUT.name).exists())
+        self.assertFalse((self.home / LAYOUT).exists())
 
     def test_stale_plan_refuses_before_first_write(self):
         digest = hashlib.sha256(self.make("apply-plan")).hexdigest()
@@ -396,7 +597,7 @@ class Installation(unittest.TestCase):
             json.loads(source)["options"]["container_discovery"]["default"]
         )
         keys = json.loads((ROOT / "keys.json").read_text())
-        self.assertEqual(list(keys), ["layout:inbox-trial"])
+        self.assertEqual(list(keys), ["layout:workbench"])
         self.assertEqual(
-            set(keys["layout:inbox-trial"]), {"ctrl-shift-s", "ctrl-shift-i"}
+            set(keys["layout:workbench"]), {"ctrl-shift-s", "ctrl-shift-i"}
         )

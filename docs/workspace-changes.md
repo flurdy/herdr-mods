@@ -1,6 +1,6 @@
 # Workspace Changes
 
-In `inbox-trial`, **Files**, **Changes**, **Beads** and [**Usage**](usage.md) share one right panel. Click the active button again to close it. Workspace Tabs remembers that choice per Space, independently of the shipped tab bar. The buttons shrink to icons and eventually hide to leave room for a terminal tab. The welcome-screen choice and other layouts are untouched.
+In **Workbench**, **Files**, **Changes**, **Beads** and [**Usage**](usage.md) share one right panel. Click the active button again to close it. Workspace Tabs remembers that choice per Space, independently of the shipped tab bar. The buttons shrink to icons and eventually hide to leave room for a terminal tab. The welcome-screen choice and other layouts are untouched.
 
 - **Workspace** prefers `workspace.json` in the Space's starting folder. Otherwise it checks the focused terminal's directory and its parents, looking along the logical path before resolving links. Once found, the panel remembers the workspace for that Space in memory so switching to a registered sibling checkout keeps the same view. It never searches neighbouring directories. If the terminal started directly in a physical sibling, visit the workspace root in that Space first.
 - **Focused** follows the active terminal's Git top level. With no manifest the panel falls back to Focused and dims Workspace. Hover Workspace for the reason or the detected root. A malformed manifest reports an error; Focused is still available. Refresh rechecks discovery.

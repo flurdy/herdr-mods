@@ -1,6 +1,6 @@
 # Herdr mods
 
-A project-first layout for [Herdr App](https://github.com/herdrdev/herdr-app).
+**Workbench** is a project-first layout for [Herdr App](https://github.com/herdrdev/herdr-app).
 See which agents need you, switch projects and review changes without leaving the terminal.
 
 ![Illustrated layout with example projects and agents on the left, a terminal in the middle and Git changes on the right](docs/layout.svg)
@@ -19,6 +19,8 @@ See which agents need you, switch projects and review changes without leaving th
 
 ## Quick start
 
+Already using the trial layout? [Migrate to Workbench first](docs/guide.md#migrating-to-workbench).
+
 Tested on **Herdr App 0.1.21**. Requires POSIX, Python 3.10+, Make and symlinks.
 Start Herdr once, then preview the installation from this checkout:
 
@@ -33,7 +35,7 @@ make apply
 make verify-apply
 ```
 
-Select **inbox-trial** in Herdr. The installer leaves existing layouts, shortcuts and sessions alone.
+Select **Workbench** in Herdr. The installer leaves existing layouts, shortcuts and sessions alone.
 
 [Setup and optional tools](docs/guide.md) · [Keyboard shortcuts](docs/guide.md#keyboard-shortcuts) · [Upgrading](docs/guide.md#upgrading) · [Development](docs/guide.md#development)
 
