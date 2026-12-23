@@ -77,8 +77,8 @@ test('narrow reminder keeps gauges, while tooltips and panel retain precise valu
   await refresh();
   const cells = summary(usage.rows,now);
   assert.deepEqual(cells.map(c=>c.used),[0,73.4,null]);
-  assert.deepEqual([275,230,185,160].map(px=>compactSegments(px,cells)),[5,3,3,3]);
-  assert.equal(compactSegments(185,cells.slice(0,2)),5);
+  assert.deepEqual([275,230,185,160].map(px=>compactSegments(px,cells).claude),[5,3,3,3]);
+  assert.equal(compactSegments(185,cells.slice(0,2)).claude,5);
   assert.equal(cells[2].compact,'-$12');
   assert.equal(cells[2].value,'-$12.35');
   assert.equal(usage.rows[3].remaining,'-$12.35');
@@ -117,8 +117,12 @@ test('from 230px one Claude group holds both windows without querying again', as
   for (const width of [230,269,320,480]) {
     assert.deepEqual(values(width),[['Claude','5h','0%','73.4%'],...rest]);
   }
-  assert.equal(compactSegments(269,summary(usage.rows,now,269)),5);
-  assert.equal(compactSegments(230,summary(usage.rows,now,230)),3);
+  for (const width of [160,229,230,248,255,269,270,319,320,480]) {
+    const fit = compactSegments(width,summary(usage.rows,now,width));
+    assert.equal(fit.claude,width < 270 ? 3 : 5);
+    assert.equal(fit.codex,5);
+    assert.equal(fit.short,width < 320);
+  }
   week.used = 91;
   assert.deepEqual(values(229),[['Claude','wk','91%',undefined],...rest]);
   assert.deepEqual(values(269),[['Claude','5h','0%','91%'],...rest]);

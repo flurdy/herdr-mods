@@ -87,20 +87,21 @@ function reminder(t, now) {
   if (rail || !cells.length) return button
     .child(svg('mods/account-usage/usage.svg').size(15).text_color(t.muted))
     .when(!rail, el => el.child(text(usage.error ?? (usage.busy ? 'Checking usage…' : 'Usage · open to refresh'),t.muted).text_size(12)));
-  const count = compactSegments(width,cells);
-  const paired = cells.some(c => c.week);
-  const short = count === 3 || (paired && cells.length === 3 && width < 320);
+  const fit = compactSegments(width,cells);
+  const bar = c => {
+    const count = fit[c.id];
+    return segments(t,quotaGauge(c.used,count),count,true,c.stale);
+  };
   const limit = c => h_flex().items_center().gap(3)
-    .child(text(c.suffix,t.muted).text_size(11).flex_none())
-    .child(segments(t,quotaGauge(c.used,count),count,true,c.stale));
+    .child(text(c.suffix,t.muted).text_size(11).flex_none()).child(bar(c));
   for (const c of cells) {
-    const label = short && c.label === 'OpenRouter' ? 'OR' : c.label;
-    const value = short ? c.compact ?? c.value : c.value;
+    const label = fit.short && c.label === 'OpenRouter' ? 'OR' : c.label;
+    const value = fit.short ? c.compact ?? c.value : c.value;
     const line = h_flex().h(18).max_w('100%').items_center().gap(c.week ? 9 : 3);
     if (c.week) line.child(limit(c)).child(limit(c.week));
-    else if (c.used !== null) line.child(segments(t,quotaGauge(c.used,count),count,true,c.stale));
+    else if (c.used !== null) line.child(bar(c));
     else line.child(text(value,c.stale || !c.compact ? t.muted : t.ansi2).text_size(13).font_medium());
-    const heading = !paired && c.suffix ? `${label} ${c.suffix}` : label;
+    const heading = !fit.paired && c.suffix ? `${label} ${c.suffix}` : label;
     button.child(v_flex().flex_1().flex_grow(c.week ? 2 : 1).min_w(0).items_center().gap(1)
       .child(text((c.stale ? '~' : '') + heading,t.dim).text_size(11))
       .child(line));

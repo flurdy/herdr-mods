@@ -185,10 +185,12 @@ export function quotaGauge(used, count) {
 }
 
 export function compactSegments(width, cells) {
-  if (!cells.length) return 0;
   const paired = cells.some(c => c.week);
-  const cell = (width - 16 - 6 * (cells.length - 1)) / (cells.length + Number(paired));
-  return cell >= (paired ? 55 : 70) ? 5 : 3;
+  const room = width - 16 - 6 * (cells.length - 1);
+  const short = paired ? cells.length === 3 && width < 320 : room < 70 * cells.length;
+  // Only the paired gauges have inline labels competing for horizontal space.
+  const smallClaude = paired ? width < 270 : short;
+  return {paired, short, claude:smallClaude ? 3 : 5, codex:5};
 }
 
 export function summary(rows, now, width = 0) {
@@ -198,7 +200,7 @@ export function summary(rows, now, width = 0) {
     const cell = pick => {
       const suffix = r.id === 'openrouter' ? '' : pick?.label === 'Session' ? '5h' : 'wk';
       const value = pick ? `${pick.used}%` : r.remaining ?? (r.loading ? '…' : '—');
-      return {label:r.label, value, compact:r.compact, used:pick?.used ?? null, stale:stale(r,now), suffix};
+      return {id:r.id, label:r.label, value, compact:r.compact, used:pick?.used ?? null, stale:stale(r,now), suffix};
     };
     if (width >= 230 && r.id === 'claude' && session && week) return {...cell(session), week:cell(week)};
     return cell(!session || (week?.used >= 80 && week.used > session.used) ? week : session);
