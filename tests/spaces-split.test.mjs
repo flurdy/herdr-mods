@@ -23,7 +23,7 @@ test('fold fits the shipped header, preserves the Agents weight and restores a r
   agents.size = {weight:0.63};
   toggle();
   assert.equal(splitState(node).folded,true);
-  assert.deepEqual(spaces.size,{px:HEADER});
+  assert.deepEqual(spaces.size,{px:42});
   assert.deepEqual(agents.size,{weight:0.63});
   toggle();
   assert.deepEqual(spaces.size,{weight:0.37});
@@ -31,6 +31,21 @@ test('fold fits the shipped header, preserves the Agents weight and restores a r
   spaces.size = {px:245};
   toggle(); toggle();
   assert.deepEqual(spaces.size,{px:245});
+});
+
+test('the previous 32px fold still restores its saved split, then uses the taller header', () => {
+  const {node,spaces,agents,toggle,storage} = fixture();
+  spaces.size = {px:32};
+  storage.set('saved',{spaces:{weight:3},agents:{weight:2}});
+  assert.equal(splitState(node).folded,true);
+  toggle();
+  assert.deepEqual(spaces.size,{weight:3});
+  assert.deepEqual(agents.size,{weight:2});
+  toggle();
+  assert.deepEqual(spaces.size,{px:42});
+  assert.equal(spaces.min,32);
+  toggle();
+  assert.deepEqual(spaces.size,{weight:3});
 });
 
 test('Agents gets the spare height even when previously fixed; dragging open replaces stale memory', () => {

@@ -27,7 +27,7 @@ import { spaces, machines, panes, agents, terminals, setAgentOrder, run, openOve
 import { exists } from "fs/promises";
 import { SpaceDirections, directions, openChanges } from "./directions.js";
 import * as model from "./model.js";
-import { HEADER, splitState, toggleSplit } from "./split.js";
+import { HEADER, FOLDED_HEIGHT, splitState, toggleSplit } from "./split.js";
 import * as projects from "./projects.js";
 import { needsGit, sh } from "./sh.js";
 import * as opening from "./open.js";
@@ -270,6 +270,10 @@ export default class Spaces extends View {
     // Background work: not in a check, which would run `hc` for real and leave the host calls,
     // timers and loop stranded. What the first draw needs is set above.
     if (checking()) return;
+    // Lift an existing fold without replacing the split saved for reopening.
+    if (splitState(find(layout(), "inbox-column"))?.spaces.px === HEADER) {
+      run("layout.resize", { id: "spaces", px: FOLDED_HEIGHT });
+    }
     this.agentsUnder.start(cx);
     cx.spawn(async (cx) => {
       for (;;) {
@@ -1643,17 +1647,20 @@ export default class Spaces extends View {
     };
     // Even the 44px rail leaves separate hit targets for unfolding and New Space.
     const compact = rail && this.width < 90;
-    const title = h_flex().flex_1().min_w(0).h(28).items_center().gap(6).rounded(5)
+    const title = h_flex().flex_1().min_w(0).h(folded ? 34 : 28).items_center().gap(6).rounded(5)
+      .when(folded && !rail, el => el.mr(8).pr(4))
       .when(compact, el => el.justify_center())
       .when(Boolean(split), el => el.id("spaces-toggle").role("button").cursor_pointer()
         .accessibility_label(action).tooltip(current ? `${action} · ${current.label}` : action)
         .hover(s => s.bg(t.hover).text_color(t.foreground)).on_click(toggle)
         .when(!compact || !current, row => row.child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none())))
-      .when(!rail && (!current || this.width >= 238), el => el.child(div().flex_none().child("Spaces")))
-      .when(Boolean(current), el => el.child(current.mark)
-        .when(!compact, row => row.child(div().flex_1().min_w(0).truncate().text_size(13)
+      .when(!rail && (!current || this.width >= 238), el => el.child(div().flex_none().text_color(t.muted).child("Spaces")))
+      .when(current && compact, el => el.child(current.mark))
+      .when(current && !compact, el => el.child(h_flex().flex_1().min_w(0).justify_end().items_center().gap(7)
+        .child(current.mark)
+        .child(div().flex_initial().min_w(0).truncate().text_size(13)
           .font_semibold().text_color(t.foreground).child(current.text))));
-    return h_flex().id("spaces-head").h(HEADER).flex_none().mx(rail ? 0 : 8).px(rail ? 0 : 8)
+    return h_flex().id("spaces-head").h(folded ? FOLDED_HEIGHT : HEADER).flex_none().mx(rail ? 0 : 8).px(rail ? 0 : 8)
       .items_center().text_size(11.5).font_medium().text_color(t.dim)
       .on_mouse_down("right", () => this.menu("root"))
       .when(!rail || Boolean(split), el => el.child(title))

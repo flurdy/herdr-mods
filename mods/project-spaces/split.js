@@ -1,5 +1,8 @@
 // The layout, including any divider drags since the last click, owns the folded state.
 export const HEADER = 32;
+export const FOLDED_HEIGHT = 42;
+// Older saved folds used the layout minimum, which is still the expanded header height.
+const foldedSize = size => size.px === HEADER || size.px === FOLDED_HEIGHT;
 
 function size(value) {
   if (Number.isFinite(value?.weight) && value.weight > 0) return { weight: value.weight };
@@ -13,7 +16,7 @@ export function splitState(column) {
   if (top.id !== 'spaces' || bottom.id !== 'agents' || top.min !== HEADER || bottom.hidden) return null;
   const spaces = size(top.size), agents = size(bottom.size);
   if (!spaces || !agents) return null;
-  return { spaces, agents, folded: spaces.px === HEADER };
+  return { spaces, agents, folded: foldedSize(spaces) };
 }
 
 export function toggleSplit(column, saved, remember, resize) {
@@ -23,11 +26,11 @@ export function toggleSplit(column, saved, remember, resize) {
   if (!folded) {
     remember({ spaces, agents });
     if (agents.px) resize('agents', { weight: 1 });
-    resize('spaces', { px: HEADER });
+    resize('spaces', { px: FOLDED_HEIGHT });
     return;
   }
   const previous = size(saved?.spaces), other = size(saved?.agents);
-  if (!previous || previous.px === HEADER || !other) {
+  if (!previous || foldedSize(previous) || !other) {
     resize('spaces', { weight: agents.weight ?? 1 });
     return;
   }
