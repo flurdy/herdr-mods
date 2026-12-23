@@ -95,6 +95,51 @@ class WorkspaceGit(unittest.TestCase):
         self.manifest("../other")
         self.assertIn("error", self.discover())
 
+    def test_terminal_ancestors_and_linked_siblings_without_a_space_manifest(self):
+        launch = self.home / "launch"
+        launch.mkdir()
+        nested = self.root / "docs" / "notes"
+        nested.mkdir(parents=True)
+
+        def discover(cwd, **options):
+            return self.read("discover", folder=str(launch), cwd=str(cwd), **options)
+
+        for cwd in (self.root, nested, self.links / "api"):
+            with self.subTest(cwd=cwd):
+                result = discover(cwd)
+                self.assertEqual(result["anchor"], str(self.root))
+                self.assertTrue(result["workspace"])
+                self.assertEqual(len(result["repos"]), 3)
+        anchor = str(self.root)
+        (self.web / "src").mkdir()
+        linked = discover(self.web / "src", remembered=anchor)
+        self.assertEqual(linked["anchor"], anchor)
+        self.assertEqual(len(linked["repos"]), 3)
+        focused = discover(self.web, remembered=anchor, focused=True)
+        self.assertEqual(focused["anchor"], anchor)
+        self.assertEqual([r["root"] for r in focused["repos"]], [str(self.web)])
+        other = self.repo("web-extra")
+        unrelated = discover(other, remembered=anchor)
+        self.assertFalse(unrelated["workspace"])
+        self.assertEqual(unrelated["repos"][0]["root"], str(other))
+        (self.links / "web").unlink()
+        self.assertFalse(discover(self.web, remembered=anchor)["workspace"])
+
+    def test_explicit_space_wins_and_bad_nearest_manifest_is_not_skipped(self):
+        nested = self.root / "subproject"
+        nested.mkdir()
+        (nested / "workspace.json").write_text("invalid")
+        fixed = self.read("discover", folder=str(self.root), cwd=str(nested))
+        self.assertTrue(fixed["fixed"])
+        self.assertEqual(fixed["anchor"], str(self.root))
+        bad = self.read("discover", folder=str(self.home), cwd=str(nested))
+        self.assertIn("error", bad)
+        focused = self.read(
+            "discover", folder=str(self.home), cwd=str(nested), focused=True
+        )
+        self.assertEqual(focused["repos"][0]["root"], str(self.root))
+        self.assertIn("workspaceError", focused)
+
     def test_same_filename_two_repos_and_mixed_changes(self):
         _, a, b = self.discover()["repos"]
         (self.api / "README.md").write_text("staged\n")

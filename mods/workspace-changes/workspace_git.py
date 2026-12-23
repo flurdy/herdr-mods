@@ -92,19 +92,8 @@ def target(path, name):
     return {"name": name, "path": str(path), "root": str(path.resolve(strict=True))}
 
 
-def discover(folder, cwd, focused=False):
-    if folder and not focused and not Path(folder).is_absolute():
-        raise ValueError("No absolute Space folder")
-    root = Path(folder).resolve(strict=True) if folder and not focused else None
-    manifest = root / "workspace.json" if root else None
-    if not manifest or not os.path.lexists(manifest):
-        if not cwd or not Path(cwd).is_absolute():
-            return {"workspace": False, "error": "No focused folder"}
-        try:
-            top, _ = identity(cwd)
-        except (OSError, ValueError):
-            return {"workspace": False, "error": "No accessible Git checkout in focus"}
-        return {"workspace": False, "repos": [target(top, top.name)]}
+def workspace_rows(root):
+    manifest = root / "workspace.json"
     if (
         manifest.is_symlink()
         or not manifest.is_file()
@@ -154,7 +143,61 @@ def discover(folder, cwd, focused=False):
             rows.append({"name": name, "error": "Broken workspace link"})
         except ValueError as exc:
             rows.append({"name": name, "error": str(exc)})
-    return {"workspace": True, "repos": rows}
+    return rows
+
+
+def find_workspace(folder, cwd, remembered):
+    # A Space launched at a workspace stays pinned, even outside its members.
+    if folder and folder.is_absolute() and os.path.lexists(folder / "workspace.json"):
+        root = folder.resolve(strict=True)
+        return root, workspace_rows(root), True
+    if not cwd or not cwd.is_absolute():
+        return None
+
+    # Check the logical path before resolving repos/<name> to a physical sibling.
+    physical = cwd.resolve(strict=True)
+    for start in dict.fromkeys((cwd, physical)):
+        for parent in (start, *start.parents):
+            if os.path.lexists(parent / "workspace.json"):
+                root = parent.resolve(strict=True)
+                return root, workspace_rows(root), False
+
+    # A sibling has no ancestor pointing back to its workspace. Revalidate the
+    # remembered manifest and membership instead of searching nearby folders.
+    if remembered and os.path.lexists(Path(remembered) / "workspace.json"):
+        root = Path(remembered).resolve(strict=True)
+        if root == Path(remembered):
+            rows = workspace_rows(root)
+            if any(
+                physical.is_relative_to(row["root"]) for row in rows if "root" in row
+            ):
+                return root, rows, False
+    return None
+
+
+def discover(folder, cwd, focused=False, remembered=None):
+    context = {"workspace": False}
+    try:
+        match = find_workspace(folder and Path(folder), cwd and Path(cwd), remembered)
+    except (ValueError, OSError, RuntimeError) as exc:
+        message = str(exc) if type(exc) is ValueError else "Cannot read workspace.json"
+        if not focused:
+            return {"error": message, "workspaceError": message}
+        context["workspaceError"] = message
+    else:
+        if match:
+            root, rows, fixed = match
+            context = {"workspace": True, "anchor": str(root), "fixed": fixed}
+            if not focused:
+                return {**context, "repos": rows}
+
+    if not cwd or not Path(cwd).is_absolute():
+        return {**context, "error": "No focused folder"}
+    try:
+        top, _ = identity(cwd)
+    except (OSError, ValueError):
+        return {**context, "error": "No accessible Git checkout in focus"}
+    return {**context, "repos": [target(top, top.name)]}
 
 
 def checkout(repo):

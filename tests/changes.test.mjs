@@ -66,6 +66,50 @@ test('non-workspace follows the focused repo; alternate worktrees appear once pe
   assert.equal(q.next(), undefined);
 });
 
+test('automatic discovery follows cwd until resolved and explains missing workspaces', () => {
+  const p = new Panel();
+  p.sync(here('/first'));
+  const old = p.next();
+  p.sync(here('/plain'));
+  p.finish(old, {workspace:true, anchor:'/first', repos:[repo('first')]});
+  const latest = p.next();
+  assert.equal(latest.args.cwd, '/plain');
+  p.finish(latest, {workspace:false, repos:[repo('plain')]});
+  assert.match(p.workspaceHint, /workspace\.json/);
+  assert.equal(p.workspaceDisabled, true);
+  p.sync(here('/desk/docs'));
+  p.finish(p.next(), {workspace:true, anchor:'/desk', fixed:false, repos:[repo('api')]});
+  assert.equal(p.workspaceDisabled, false);
+  assert.equal(p.workspaceHint, '/desk');
+  p.sync(here('/unrelated'));
+  assert.equal(p.next().args.cwd, '/unrelated');
+});
+
+test('remembered workspaces survive Focused, hiding and revisiting, but never cross Spaces', () => {
+  const p = new Panel();
+  p.sync(here('/desk/docs'));
+  p.finish(p.next(), {workspace:true, anchor:'/desk', fixed:false, repos:[repo('api'),repo('web')]});
+  p.sync(here('/web/src'));
+  assert.equal(p.next().action, 'status'); // already scoped; no redundant discovery
+  p.focused = true;
+  p.sync(here('/web/src'), true);
+  const focused = p.next();
+  assert.equal(focused.args.remembered, '/desk');
+  p.finish(focused, {workspace:true, anchor:'/desk', repos:[repo('web')]});
+  assert.equal(p.workspaceDisabled, false);
+  p.sync(null);
+  p.sync(here('/web', {...space, id:'another'}));
+  const other = p.next();
+  assert.equal(other.args.remembered, undefined);
+  p.finish(other, {workspace:false, repos:[]});
+  p.sync(here('/api'));
+  const again = p.next();
+  assert.equal(again.args.remembered, '/desk');
+  p.finish(again, {workspace:false, repos:[repo('api')]});
+  p.sync(here('/api'), true);
+  assert.equal(p.next().args.remembered, undefined);
+});
+
 test('late previews are scoped to the checkout, stage and selection; ahead details are lazy', () => {
   const p = load(['api','web']);
   const file = {path:'README.md', group:'Staged'};

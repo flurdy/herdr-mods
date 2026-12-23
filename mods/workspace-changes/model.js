@@ -40,13 +40,29 @@ export class Panel {
     this.repos = [];
     this.trees = [];
     this.serial = 0;
+    this.anchors = new Map();
+  }
+
+  get workspaceDisabled() {
+    return Boolean(this.visit?.remote || this.visit?.workspaceError || this.visit?.workspace === false);
+  }
+
+  get workspaceHint() {
+    if (this.visit?.remote) return 'Workspace Changes is local only';
+    if (this.visit?.workspaceError) return this.visit.workspaceError;
+    if (this.visit?.workspace === false) return 'No workspace.json in the Space folder or above the focused directory';
+    return this.visit?.anchor ?? 'Looking for workspace.json…';
   }
 
   sync(context, force = false) {
     const old = this.visit;
     if (old?.key !== context?.key) this.focused = false;
-    const follow = this.focused || old?.workspace === false;
-    if (!force && old?.key === context?.key && (!follow || old?.cwd === context?.cwd)) return;
+    if (!force && old?.key === context?.key) {
+      if (!context || context.remote || old.cwd === context.cwd) return;
+      // Preserve expanded rows and the current patch when moving among members.
+      if (!this.focused && old.workspace && (old.fixed || this.repos.some(r =>
+        r.root && (context.cwd === r.root || context.cwd.startsWith(r.root + '/'))))) return;
+    }
     this.queue = [];
     this.repos = [];
     this.trees = [];
@@ -61,8 +77,12 @@ export class Panel {
     }
     const {folder, cwd} = context;
     const deadline = Date.now() + 10000;
-    this.add('discover', {folder, cwd, focused:this.focused}, result => {
-      this.visit.workspace = result.workspace;
+    const remembered = this.anchors.get(context.key);
+    this.add('discover', {folder, cwd, focused:this.focused, remembered}, result => {
+      const {workspace, anchor, fixed, workspaceError} = result;
+      Object.assign(this.visit, {workspace, anchor, fixed, workspaceError});
+      if (anchor) this.anchors.set(context.key, anchor);
+      else if (workspace === false) this.anchors.delete(context.key);
       if (result.error) { this.message = result.error; return; }
       this.repos = result.repos;
       for (const repo of this.repos) this.inspect(repo, deadline);

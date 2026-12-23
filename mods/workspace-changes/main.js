@@ -78,14 +78,18 @@ export default class WorkspaceChanges extends View {
     const t = theme(), p = this.panel;
     p.sync(current());
     this.pump(cx);
-    const button = (key, text, selected, click) => h_flex().id(key).h(26).px(8).rounded(6).items_center()
-      .role('button').accessibility_label(text).cursor_pointer().hover(s => s.bg(t.hover))
-      .when(selected, el => el.bg(t.selected)).text_size(12).text_color(selected ? t.foreground : t.muted)
-      .on_click((_,cx) => { click(); cx.notify(); }).child(text);
+    const button = (key, text, selected, click, disabled = false) => h_flex().id(key).h(26).px(8).rounded(6).items_center()
+      .role('button').accessibility_label(text).disabled(disabled)
+      .when(!disabled, el => el.cursor_pointer().hover(s => s.bg(t.hover))
+        .on_click((_,cx) => { click(); cx.notify(); }))
+      .when(selected, el => el.bg(t.selected)).text_size(12)
+      .text_color(disabled ? t.dim : selected ? t.foreground : t.muted).child(text);
     const mode = focused => { p.focused = focused; p.sync(current(), true); };
     const isFocus = p.focused || p.visit?.workspace === false;
     const header = h_flex().h(40).px(8).flex_none().gap(2).items_center().border_b(1).border_color(t.border)
-      .child(button('workspace', 'Workspace', !isFocus, () => mode(false)))
+      .child(div().id('workspace-hint').tooltip(p.workspaceHint)
+        .child(button('workspace', 'Workspace', !isFocus && !p.workspaceDisabled, () => mode(false), p.workspaceDisabled)
+          .accessibility_label(`Workspace: ${p.workspaceHint}`)))
       .child(button('focused', 'Focused', isFocus, () => mode(true)))
       .child(div().flex_1())
       .child(button('refresh', p.active ? 'Reading…' : 'Refresh', false, () => p.sync(current(), true)));
