@@ -641,6 +641,26 @@ class Installation(unittest.TestCase):
         self.make("apply", success=False)
         self.assertFalse((self.home / LAYOUT).exists())
 
+    def test_mod_readme_is_not_runtime_but_must_not_be_a_link(self):
+        dest = self.home / INBOX
+        shutil.copytree(ROOT / INBOX, dest)
+        readme = dest / "README.md"
+        readme.unlink()
+        self.assertEqual(json.loads(self.make("apply-plan"))["unchanged"], 1)
+        self.assertIn("up to date", self.make("update-plan").decode())
+
+        readme.write_text("Local notes")
+        self.make("apply")
+        self.make("verify-apply")
+        self.assertIn("up to date", self.make("update").decode())
+        self.assertEqual(readme.read_text(), "Local notes")
+        self.assertFalse((self.home / BACKUPS).exists())
+
+        readme.unlink()
+        readme.symlink_to(self.home / "keys.json")
+        self.make("apply-plan", success=False)
+        self.make("update-plan", success=False)
+
     def test_refuse_redirected_mod_directory(self):
         mods = self.home / "mods"
         mods.rmdir()

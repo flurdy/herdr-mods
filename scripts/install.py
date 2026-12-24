@@ -191,7 +191,9 @@ def runtime_files(directory):
             continue
         if not path.is_file():
             raise ValueError(f"Not a regular file: {path}")
-        files[path.relative_to(directory)] = path.read_bytes()
+        relative = path.relative_to(directory)
+        if relative != Path("README.md"):
+            files[relative] = path.read_bytes()
     return files
 
 

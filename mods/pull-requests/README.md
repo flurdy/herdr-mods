@@ -31,7 +31,3 @@ The panel itself never merges, approves, comments or changes a PR.
 Repositories on any number of GitHub Enterprise hosts are included once you run `gh auth login --hostname <host>` for each. Settings from a project’s `.envrc` may not reach Herdr. This has not been tried on a real Enterprise host yet. A missing tool, sign-in, network or rate limit problem is named in the panel. If a refresh fails, the previous list stays, marked with its time.
 
 **Limits:** local Spaces only, and your 100 most recently updated open PRs per host. Review requests take several seconds. PRs from forks can show **Sync unknown**.
-
-## Adding it to an existing layout copy
-
-`make prs-plan` previews the change. `make enable-prs` installs the mod if needed, backs up a matching standalone layout under `.herdr-mods-backup/prs-*/layouts/` and adds the panel. Run `make update` first so the tab bar knows about the button.
