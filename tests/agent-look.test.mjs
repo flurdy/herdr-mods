@@ -57,6 +57,34 @@ test("a newcomer takes a look freed by an agent that left", () => {
   assert.equal(looks(["b", "c"])("c"), freed);
 });
 
+test("after overflow, only a duplicate changes when a colour becomes available", () => {
+  const looks = agentLooks();
+  const full = LOOKS.map((_, i) => `a${i}`);
+  const all = [...full, "extra"];
+  const before = all.map(looks(all));
+  assert.deepEqual(all.map(looks([...all].reverse())), before);
+  const fewer = ["extra", ...full.slice(0, -1)];
+  const after = looks(fewer);
+  assert.equal(new Set(fewer.map(after)).size, LOOKS.length);
+  assert.deepEqual(fewer.slice(1).map(after), before.slice(0, -2));
+});
+
+test("folded and slim rows remember colours but do not reserve them", () => {
+  const looks = agentLooks();
+  const all = LOOKS.map((_, i) => `a${i}`);
+  const before = all.map(looks(all));
+  const visible = [all[0], "new"];
+  const present = [...all, "new"];
+  const next = looks(present, visible);
+  assert.notEqual(next("new"), next(all[0]));
+  assert.equal(next(all[2]), before[2]);
+  const newcomer = next("new");
+  const back = looks(present, [all[1], all[2], ...visible]);
+  assert.equal(back("new"), newcomer);
+  assert.equal(back(all[2]), before[2]);
+  assert.equal(new Set([all[1], all[2], ...visible].map(back)).size, 4);
+});
+
 test("past the palette, a newcomer shares the least used look", () => {
   const present = [...LOOKS.map((_, i) => `a${i}`), "extra"];
   const lookOf = agentLooks()(present);

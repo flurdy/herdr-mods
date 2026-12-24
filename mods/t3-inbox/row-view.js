@@ -33,7 +33,7 @@ export function inboxRowView(view, t, model, actions, drag) {
   const zoom = Number(settings()?.zoom) || 1;
   const title = namer({ terminals: model.all, spaces: sp });
   const checkouts = view.worktrees.frame();
-  const lookOf = (view.looks ??= agentLooks())(model.every.map((a) => a.address));
+  const lookOf = (view.looks ??= agentLooks())(model.every.map((a) => a.address), model.cards.map((a) => a.address));
   const hover = (a) => (on, cx) => {
     if (on) { view.hovered = a.address; detailsFor(view, a.address, cx); }
     else if (view.hovered === a.address) { view.hovered = null; detailsFor(view, null, cx); }
@@ -97,7 +97,7 @@ export function inboxRowView(view, t, model, actions, drag) {
     const st = state(a), on = viewing(a);
     const fact = facts(a), { machine, branch, attention, failed } = fact;
     const linked = checkouts.get(fact, !ghost);
-    const pic = agentLogo(a.program, lookOf(a.address), a.mod ? null : "mods/t3-inbox/icons/bot.svg");
+    const pic = agentLogo(a.program, lookOf(a.address) ?? t.foreground, a.mod ? null : "mods/t3-inbox/icons/bot.svg");
     // Snooze is offered for anything not needing the person, working too, as T3's. A failed turn counts as needing them
     // here, and a mod pane has no terminal to hold the label.
     const canNap = !ghost && !a.mod && st !== "blocked", menu = canNap && view.napMenu === a.address;
