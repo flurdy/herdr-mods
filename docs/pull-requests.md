@@ -25,7 +25,7 @@ The panel itself never merges, approves, comments or changes a PR.
 
 ## What it needs
 
-- [GitHub CLI](https://cli.github.com) signed in with `gh auth login`, plus `jq`, Git and Python 3.10+ on Herdr’s `PATH`.
+- [GitHub CLI](https://cli.github.com) signed in with `gh auth login`, plus `jq`, Git and Python 3.10+. `gh` and `jq` can be on Herdr’s `PATH`, in `~/.local/bin` or in the usual Homebrew folders.
 - The `pr-status` and `wrap-up` skills from [agent-skills](https://github.com/flurdy/agent-skills) in `~/.agents/skills`. The commands above also come from there.
 
 Repositories on any number of GitHub Enterprise hosts are included once you run `gh auth login --hostname <host>` for each. Settings from a project’s `.envrc` may not reach Herdr. This has not been tried on a real Enterprise host yet. A missing tool, sign-in, network or rate limit problem is named in the panel. If a refresh fails, the previous list stays, marked with its time.

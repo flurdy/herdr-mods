@@ -16,6 +16,13 @@ MEMBERS = SKILLS / "wrap-up/scripts/multirepo.sh"
 REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 HOST = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)+")
 MAX_OUTPUT = 4 * 1024 * 1024
+# A desktop launcher often starts Herdr without these. PATH still wins.
+TOOL_DIRS = (
+    str(Path.home() / ".local/bin"),
+    "/home/linuxbrew/.linuxbrew/bin",
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+)
 
 
 class Unavailable(Exception):
@@ -68,6 +75,15 @@ def need(*paths):
         raise Unavailable(
             "Needs the pr-status and wrap-up skills from agent-skills in ~/.agents/skills"
         )
+
+
+def need_tools(*names):
+    labels = {"gh": "the GitHub CLI (gh)"}
+    for name in names:
+        if not shutil.which(name):
+            raise Unavailable(
+                f"Needs {labels.get(name, name)} · not found on PATH or in the usual install folders"
+            )
 
 
 def workspace_root(folder, deadline):
@@ -225,8 +241,7 @@ def add_details(host, repo, rows, deadline):
 
 def mine(deadline, root, repos):
     need(SCRIPTS / "gh-pr-details.sh")
-    if not shutil.which("jq"):
-        raise Unavailable("Needs jq on Herdr's PATH")
+    need_tools("gh", "jq")
     hosts = by_host(repos)
     rows, problems, failures = [], [], []
     with ThreadPoolExecutor(4) as pool:
@@ -273,6 +288,7 @@ def mine(deadline, root, repos):
 def requests(deadline, root, repos):
     script = SCRIPTS / "gh-pr-review-requests.py"
     need(script)
+    need_tools("gh")
     limit = max(1, int(deadline - time.monotonic()) - 2)
     result = query([script, "--timeout", str(limit)], root, deadline)
     data = json.loads(result.stdout)
@@ -317,9 +333,10 @@ def requests(deadline, root, repos):
 
 
 if __name__ == "__main__":
+    os.environ["PATH"] = os.pathsep.join(
+        [os.environ.get("PATH", os.defpath), *TOOL_DIRS]
+    )
     try:
-        if sys.argv[1] != "scope" and not shutil.which("gh"):
-            raise Unavailable("Needs the GitHub CLI (gh) on Herdr's PATH")
         action = {"scope": scope, "mine": mine, "requests": requests}[sys.argv[1]]
         reply = action(
             time.monotonic() + float(sys.argv[3]) / 1000, **json.loads(sys.argv[2])

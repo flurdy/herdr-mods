@@ -9,6 +9,14 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+# A desktop launcher often starts Herdr without these. PATH still wins.
+TOOL_DIRS = (
+    str(Path.home() / ".local/bin"),
+    "/home/linuxbrew/.linuxbrew/bin",
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+)
+
 
 class Unavailable(Exception):
     pass
@@ -312,6 +320,9 @@ def issues(deadline, root, projects=()):
 
 
 if __name__ == "__main__":
+    os.environ["PATH"] = os.pathsep.join(
+        [os.environ.get("PATH", os.defpath), *TOOL_DIRS]
+    )
     try:
         deadline = time.monotonic() + min(7, float(sys.argv[3]) / 1000)
         action = {"stores": stores, "issues": issues, "detail": detail}[sys.argv[1]]

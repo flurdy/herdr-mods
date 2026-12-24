@@ -135,6 +135,15 @@ print(json.dumps(dict(workspace=not Path('invalid').exists(), stores=[
         self.assertEqual(sum("--ready" in c for c in calls), 1)
         self.assertTrue(all("--limit=0" in c for c in calls if "list" in c))
 
+    def test_bd_is_found_when_a_desktop_launcher_leaves_it_off_path(self):
+        local = self.home / ".local/bin"
+        local.mkdir(parents=True)
+        (self.home / "bd").rename(local / "bd")
+        self.env["PATH"] = "/usr/bin:/bin"
+        self.assertEqual(
+            self.read("issues", root=str(self.api))["ready"][0]["id"], "a-1"
+        )
+
     def test_filter_labels_and_exact_detail(self):
         root = str(self.api)
         item = self.read("issues", root=root, projects=["web", "other"])["ready"][0]

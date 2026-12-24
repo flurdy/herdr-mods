@@ -1,10 +1,13 @@
+import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 READER = ROOT / "mods/pull-requests/prs.py"
@@ -215,17 +218,32 @@ class PullRequests(unittest.TestCase):
                 )
 
     def test_missing_tools_are_named(self):
-        tools = self.home / "tools"
-        tools.mkdir()
-        self.assertIn("(gh)", self.mine(path=str(tools))["error"])
-        (tools / "gh").symlink_to(self.bin / "gh")
-        self.assertIn("jq", self.mine(path=str(tools))["error"])
+        spec = importlib.util.spec_from_file_location("prs", READER)
+        prs = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(prs)
+        for missing, expected in (("gh", "(gh)"), ("jq", "jq")):
+            with (
+                patch.object(
+                    prs.shutil, "which", lambda name, absent=missing: name != absent
+                ),
+                self.assertRaisesRegex(prs.Unavailable, re.escape(expected)),
+            ):
+                prs.need_tools("gh", "jq")
         (self.scripts / "gh-pr-details.sh").unlink()
         self.assertIn("agent-skills", self.mine()["error"])
         self.members.unlink()
         self.assertIn(
             "agent-skills", self.read("scope", folder="", cwd=str(self.work))["error"]
         )
+
+    def test_tools_are_found_when_a_desktop_launcher_leaves_them_off_path(self):
+        local = self.home / ".local/bin"
+        local.parent.mkdir()
+        self.bin.rename(local)
+        self.reply("gh-github.com", viewer((7, "Mine", "acme/api")))
+        self.reply("gh-pr-details.sh", [DETAILS])
+        result = self.mine(path="/usr/bin:/bin")
+        self.assertEqual(len(result.get("rows", [])), 1, result)
 
     def test_unsafe_repository_names_never_reach_a_command(self):
         for repo in ("a/b;c", "a/b/c", "a b/c", "a"):
