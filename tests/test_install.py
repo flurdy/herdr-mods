@@ -479,7 +479,7 @@ class Installation(unittest.TestCase):
         self.assertEqual(set(option["set"]), set(values) - {"off"})
         self.assertEqual(
             [choice["label"] for choice in option["choices"]],
-            ["Off", "Subtle", "Medium", "Strong"],
+            ["Off", "Low", "Medium", "High"],
         )
         # The last option wins, so this one must follow Pane gaps.
         self.assertEqual(list(layout["options"])[-1], "wallpaper")

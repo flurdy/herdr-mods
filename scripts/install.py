@@ -61,8 +61,8 @@ def add_wallpaper(layout):
         "main": {"background": clear, "content": {"pane": {"background": clear}}},
         "panel": {"background": "surface"},
     }
-    # Percent of wallpaper. Settings fits four short buttons on one line.
-    amounts = {"6": "Subtle", "10": "Medium", "15": "Strong"}
+    # Percent of wallpaper. Settings wraps this row past 256 px, so keep the names short.
+    amounts = {"6": "Low", "10": "Medium", "15": "High"}
     layout["options"]["wallpaper"] = {
         "kind": "choice",
         "label": "Wallpaper",
