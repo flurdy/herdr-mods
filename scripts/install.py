@@ -36,7 +36,7 @@ def nodes(node):
         yield from nodes(child)
 
 
-def add_wallpaper(layout):
+def add_wallpaper(layout, amounts=("3", "6", "10")):
     """Offer the blurred desktop behind the terminals. Off leaves the layout solid."""
     clear = "#00000000"
     layout["window_blur"] = True
@@ -62,7 +62,7 @@ def add_wallpaper(layout):
         "panel": {"background": "surface"},
     }
     # Percent of wallpaper. Settings wraps this row past 256 px, so keep the names short.
-    amounts = {"6": "Low", "10": "Medium", "15": "High"}
+    labels = ("Low", "Medium", "High")
     layout["options"]["wallpaper"] = {
         "kind": "choice",
         "label": "Wallpaper",
@@ -70,7 +70,10 @@ def add_wallpaper(layout):
         "default": "off",
         "choices": [
             {"value": "off", "label": "Off"},
-            *({"value": amount, "label": label} for amount, label in amounts.items()),
+            *(
+                {"value": amount, "label": label}
+                for amount, label in zip(amounts, labels, strict=True)
+            ),
         ],
         "set": {amount: copy.deepcopy(shown) for amount in amounts},
     }
@@ -82,8 +85,13 @@ def upgraded_layout(original, upgrade="changes"):
 
     expected = json.loads((ROOT / LAYOUT).read_text())
     wallpaper = "wallpaper" in layout.get("options", {})
+    previous_presets = False
     if wallpaper:
         add_wallpaper(expected)
+        # The full layout comparison below still rejects personal edits.
+        previous_presets = layout["options"]["wallpaper"] != expected["options"]["wallpaper"]
+        if previous_presets:
+            add_wallpaper(expected, ("6", "10", "15"))
     target = {n["id"]: n for n in nodes(expected)}
     old = False
     for node in nodes(layout):
@@ -173,7 +181,7 @@ def upgraded_layout(original, upgrade="changes"):
         raise ValueError(
             "Unexpected Workbench layout; refusing to overwrite personal edits"
         )
-    if upgrade == "wallpaper" and not wallpaper:
+    if upgrade == "wallpaper" and (not wallpaper or previous_presets):
         add_wallpaper(layout)
         old = True
     return layout if old else None
@@ -328,7 +336,7 @@ def enable_panel(home, write, upgrade):
             "add switches for the Minimise, Maximise and Close buttons",
         ),
         "prs": ("pull-requests", "add the PRs right panel tool"),
-        "wallpaper": ("workspace-tabs", "add the Wallpaper setting"),
+        "wallpaper": ("workspace-tabs", "set Wallpaper choices to Off, 3%, 6%, 10%"),
     }[upgrade]
     prefix = upgrade + "-"
     mod = home / "mods" / name

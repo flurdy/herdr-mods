@@ -6,8 +6,9 @@ import { retint, tint, wantedTint } from "../mods/workspace-tabs/wallpaper.js";
 const options = value => ({ options: { wallpaper: {} }, ...value });
 
 test("the tint is the theme's own colour, for any theme", () => {
+  assert.equal(tint("#17191d", "3"), "#17191df7");
   assert.equal(tint("#17191d", "6"), "#17191df0");
-  assert.equal(tint("#ffffff", "15"), "#ffffffd9");
+  assert.equal(tint("#ffffff", "10"), "#ffffffe6");
   for (const choice of ["off", undefined, "0", "junk", "100"]) assert.equal(tint("#17191d", choice), null);
   assert.equal(tint(undefined, "6"), null);
 });
@@ -38,7 +39,7 @@ const channels = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 test("the strongest amount stays readable over a white or black wallpaper", () => {
   // Herdr's graphite and paper: background, text, worst wallpaper.
   for (const [surface, text, worst] of [["#17191d", "#d2d4d9", 255], ["#ffffff", "#25272c", 0]]) {
-    const alpha = parseInt(tint(surface, "15").slice(7), 16) / 255;
+    const alpha = parseInt(tint(surface, "10").slice(7), 16) / 255;
     const pane = channels(surface).map(c => c * alpha + worst * (1 - alpha));
     const [hi, lo] = [luminance(channels(text)), luminance(pane)].sort((a, b) => b - a);
     assert.ok((hi + 0.05) / (lo + 0.05) >= 7);

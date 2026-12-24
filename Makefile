@@ -25,7 +25,7 @@ help:
 	@echo "prs-plan      Preview the PRs right panel tool"
 	@echo "enable-prs    Install Pull Requests and back up the standalone layout before enabling it"
 	@echo "wallpaper-plan  Preview the Wallpaper setting for the terminals"
-	@echo "enable-wallpaper  Back up the standalone layout and add the Wallpaper setting"
+	@echo "enable-wallpaper  Back up the standalone layout and add or refresh Wallpaper presets"
 	@echo "usage-config-plan  Preview local auto-refresh and OpenRouter project selection"
 	@echo "configure-usage    Create account-usage.json; no overwrite or key lookup"
 

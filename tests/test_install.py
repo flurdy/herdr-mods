@@ -476,6 +476,7 @@ class Installation(unittest.TestCase):
         option = layout["options"]["wallpaper"]
         self.assertEqual(option["default"], "off")
         values = [choice["value"] for choice in option["choices"]]
+        self.assertEqual(values, ["off", "3", "6", "10"])
         self.assertEqual(set(option["set"]), set(values) - {"off"})
         self.assertEqual(
             [choice["label"] for choice in option["choices"]],
@@ -504,6 +505,36 @@ class Installation(unittest.TestCase):
         self.make("enable-prs")
         self.assertEqual(json.loads(dest.read_text())["colors"], layout["colors"])
         self.make("verify-apply")
+
+    def test_wallpaper_refreshes_only_the_previous_presets(self):
+        dest = self.home / LAYOUT
+        dest.write_bytes((ROOT / LAYOUT).read_bytes())
+        for name in MODS:
+            shutil.copytree(ROOT / "mods" / name, self.home / "mods" / name)
+        self.make("enable-wallpaper")
+        layout = json.loads(dest.read_text())
+        layout["colors"] = {"background": "#17191df0"}
+        expected = json.loads(json.dumps(layout))
+        option = layout["options"]["wallpaper"]
+        for choice, value in zip(option["choices"][1:], ("6", "10", "15"), strict=True):
+            choice["value"] = value
+        option["set"]["15"] = option["set"].pop("3")
+        original = json.dumps(layout)
+        dest.write_text(original)
+        self.make("verify-apply")
+        self.assertIn(b"3%", self.make("wallpaper-plan"))
+        self.assertEqual(dest.read_text(), original)
+        self.make("enable-wallpaper")
+        self.assertEqual(json.loads(dest.read_text()), expected)
+        self.make("enable-wallpaper")
+        backups = [p / LAYOUT for p in (self.home / BACKUPS).iterdir()]
+        self.assertEqual(len(backups), 2)
+        self.assertIn(original, [p.read_text() for p in backups])
+
+        option["set"]["15"]["root"]["terminal_opacity"] = 0.5
+        dest.write_text(json.dumps(layout))
+        self.make("enable-wallpaper", success=False)
+        self.assertEqual(json.loads(dest.read_text()), layout)
 
     def test_wallpaper_refuses_personal_edits(self):
         dest = self.home / LAYOUT
