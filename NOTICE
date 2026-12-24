@@ -7,7 +7,7 @@ The Workspace Changes panel adapts the virtual diff display of Herdr App
 0.1.21's changes mod (Apache-2.0) for workspace and focused views.
 Workspace Tabs adapts Herdr App 0.1.21's sheet-tabs (Apache-2.0).
 It uses the original sidebar.js and modifies main.js to show Files, Changes,
-Beads and Usage independently of the global welcome-screen selection, and to
+PRs, Beads and Usage independently of the global welcome-screen selection, and to
 hide window buttons the layout switches off. Original SHA-256:
   main.js    469b9d03ef5e12211584fb9eacb7523f7e9f61b316c38816d2acf897656ee091
   sidebar.js a5d7ad9dd3fc0dcbcd0b4179c35e24bdb6853379d74ee7f4f69ca58f60a96833

@@ -17,6 +17,7 @@ MODS = (
     "workspace-tabs",
     "account-usage",
     "link-hints",
+    "pull-requests",
     "workspace-changes",
 )
 LAYOUT = Path("layouts/workbench.json")
@@ -25,8 +26,15 @@ BACKUPS = ".herdr-mods-backup"
 INBOX = Path("mods/t3-inbox")
 
 
-def without_usage():
+def without_prs():
     layout = json.loads((ROOT / LAYOUT).read_text())
+    panel = layout["children"][1]["children"][1]["children"][1]["children"][1]
+    assert panel["children"][0]["children"].pop()["id"] == "prs"
+    return layout
+
+
+def without_usage():
+    layout = without_prs()
     sidebar, sheet = layout["children"]
     assert sidebar["children"].pop(-2)["id"] == "usage-summary"
     panel = sheet["children"][1]["children"][1]["children"][1]
@@ -371,9 +379,7 @@ class Installation(unittest.TestCase):
         self.make("enable-usage")
         self.assertFalse(mod.is_symlink())
         self.assertTrue((mod / "main.js").is_file())
-        self.assertEqual(
-            json.loads(dest.read_text()), json.loads((ROOT / LAYOUT).read_text())
-        )
+        self.assertEqual(json.loads(dest.read_text()), without_prs())
         self.assertEqual((self.home / "keys.json").read_bytes(), keys)
         self.make("enable-usage")
         (backup,) = (self.home / BACKUPS).iterdir()
@@ -419,9 +425,34 @@ class Installation(unittest.TestCase):
             dest.write_text(layout)
             self.make("enable-buttons", success=False)
             self.assertEqual(dest.read_text(), layout)
-        for step in ("enable-panels", "enable-usage", "enable-buttons"):
+        for step in ("enable-panels", "enable-usage", "enable-buttons", "enable-prs"):
             self.make(step)
         self.assertEqual(json.loads(dest.read_text()), expected)
+
+    def test_prs_upgrade_installs_the_mod_and_appends_one_panel(self):
+        dest = self.home / LAYOUT
+        original = json.dumps(without_prs())
+        dest.write_text(original)
+        for name in MODS:
+            if name != "pull-requests":
+                shutil.copytree(ROOT / "mods" / name, self.home / "mods" / name)
+        mod = self.home / "mods/pull-requests"
+        self.assertIn(b"PRs", self.make("prs-plan"))
+        self.assertFalse(mod.exists())
+        self.assertEqual(dest.read_text(), original)
+        self.make("enable-prs")
+        self.assertTrue((mod / "prs.py").is_file())
+        self.assertEqual(
+            json.loads(dest.read_text()), json.loads((ROOT / LAYOUT).read_text())
+        )
+        self.make("enable-prs")
+        (backup,) = (self.home / BACKUPS).iterdir()
+        self.assertEqual((backup / LAYOUT).read_text(), original)
+        self.make("verify-apply")
+        for layout in (json.dumps(without_usage()), "{}"):
+            dest.write_text(layout)
+            self.make("enable-prs", success=False)
+            self.assertEqual(dest.read_text(), layout)
 
     def test_layout_upgrade_does_not_need_link_hints(self):
         (self.home / LAYOUT).write_text(json.dumps(without_usage()))
@@ -628,7 +659,8 @@ class Installation(unittest.TestCase):
         pins = json.loads((ROOT / "upstream.json").read_text())
         self.assertEqual(
             set(pins),
-            set(MODS) - {"workspace-changes", "workspace-tabs", "account-usage"},
+            set(MODS)
+            - {"workspace-changes", "workspace-tabs", "account-usage", "pull-requests"},
         )
         for pin in pins.values():
             self.assertRegex(pin["commit"], r"^[a-f0-9]{40}$")

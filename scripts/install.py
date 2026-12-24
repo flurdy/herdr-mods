@@ -20,6 +20,7 @@ MODS = (
     "workspace-tabs",
     "account-usage",
     "link-hints",
+    "pull-requests",
     "workspace-changes",
 )
 LAYOUT = Path("layouts/workbench.json")
@@ -55,6 +56,14 @@ def upgraded_layout(original, upgrade="changes"):
     # The two-panel variant used the shipped tab bar. Both differences must
     # match as a pair; do not silently repair a partially edited layout.
     pair = {n.get("id"): n for n in nodes(layout)}
+    if "prs" not in pair:
+        if upgrade == "prs":
+            if "usage" not in pair:
+                raise ValueError("Enable Usage first")
+            pair["panel-body"]["children"].append(target["prs"])
+            old = True
+        else:
+            target["panel-body"]["children"].remove(target["prs"])
     # Usage is a pair. Never silently repair a missing half or add it during
     # an older upgrade, which must keep its original scope.
     if "usage" not in pair and "usage-summary" not in pair:
@@ -263,6 +272,7 @@ def enable_panel(home, write, upgrade):
             "workspace-tabs",
             "add switches for the Minimise, Maximise and Close buttons",
         ),
+        "prs": ("pull-requests", "add the PRs right panel tool"),
     }[upgrade]
     prefix = upgrade + "-"
     mod = home / "mods" / name
@@ -282,8 +292,10 @@ def enable_panel(home, write, upgrade):
         return
     # No layout refers to Link Hints, so an upgrade does not need it.
     allowed = {str(mod), str(home / "mods/link-hints")}
-    if not any(n.get("id") == "usage" for n in nodes(layout or json.loads(original))):
-        allowed.add(str(home / "mods/account-usage"))
+    present = {n.get("id") for n in nodes(layout or json.loads(original))}
+    for block, needed in (("usage", "account-usage"), ("prs", "pull-requests")):
+        if block not in present:
+            allowed.add(str(home / "mods" / needed))
     if (
         upgrade == "changes"
         and layout
@@ -364,7 +376,7 @@ def main(action):
     if action in ("usage-config-plan", "configure-usage"):
         configure_usage(home, write=action == "configure-usage")
         return
-    for upgrade in ("changes", "panels", "spaces", "usage", "buttons"):
+    for upgrade in ("changes", "panels", "spaces", "usage", "buttons", "prs"):
         if action in (f"{upgrade}-plan", f"enable-{upgrade}"):
             enable_panel(home, write=action.startswith("enable-"), upgrade=upgrade)
             return

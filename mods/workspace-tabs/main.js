@@ -248,6 +248,7 @@ export default class Tabs extends View {
       ["changes", "Changes", "mods/changes/changes.svg", 92],
       ["beads", "Beads", "mods/workspace-tabs/beads.svg", 78],
     ];
+    if (findNode(body, "prs")) tools.splice(2, 0, ["prs", "PRs", "mods/pull-requests/pull-requests.svg", 64]);
     if (findNode(body, "usage")) tools.push(["usage", "Usage", "mods/account-usage/usage.svg", 78]);
     const enabled = tools.map(([id]) => id);
     const windows = w?.platform === "windows";

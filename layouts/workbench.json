@@ -434,6 +434,13 @@
                           "content": {
                             "mod": "account-usage"
                           }
+                        },
+                        {
+                          "id": "prs",
+                          "type": "block",
+                          "content": {
+                            "mod": "pull-requests"
+                          }
                         }
                       ],
                       "active": "files"

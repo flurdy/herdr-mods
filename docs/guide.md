@@ -22,6 +22,7 @@ Comparison ignores generated types, test helpers and the original layout’s one
 | [Changes](workspace-changes.md) | Local Git in a trusted checkout. No workspace manifest is needed for **Focused** mode. |
 | [Workspace arrows](workspace-changes.md#space-arrows) | The [ai-tools workspace helper](https://github.com/flurdy/ai-tools/tree/main/shared/project-workspace) on Herdr’s `PATH`. |
 | [Beads](workspace-changes.md#beads) | A local `bd` store. Workspace discovery also needs the [agent-skills resolver](https://github.com/flurdy/agent-skills/tree/main/skills/next). |
+| [PRs](pull-requests.md#what-it-needs) | A signed-in `gh`, `jq` and the [agent-skills](https://github.com/flurdy/agent-skills) PR skills. Off until you turn it on. |
 | [Usage](usage.md#local-setup) | [ai-tools quota helpers](https://github.com/flurdy/ai-tools/tree/main/pi/quota) and a sibling [pi-statusline](https://github.com/flurdy/pi-statusline) checkout. |
 
 ## Spaces
@@ -120,6 +121,7 @@ backs up the matching standalone layout first. Review custom layouts manually.
 | Spaces won’t fold below 90px | `make spaces-plan` | `make enable-spaces` |
 | [Separate panels but no Usage](usage.md#existing-standalone-layouts) | `make usage-plan` | `make enable-usage` |
 | No [window button](#window-buttons) switches | `make buttons-plan` | `make enable-buttons` |
+| [No PRs panel](pull-requests.md#adding-it-to-an-existing-layout-copy) | `make prs-plan` | `make enable-prs` |
 
 The Spaces upgrade lowers only the minimum from 90px to 32px. Restore the saved layout
 from `.herdr-mods-backup/spaces-*/layouts/` to undo it.
