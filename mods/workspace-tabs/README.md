@@ -15,7 +15,8 @@ To show blurred desktop wallpaper behind terminals, preview `make wallpaper-plan
 in the Workbench checkout. `make enable-wallpaper` backs up a **standalone** layout
 copy and adds the setting. It doesn’t support linked layouts.
 
-In **Settings → Look**, choose **Wallpaper** from 3% to 15% or **Off** (default).
+In **Settings → Look**, set **Wallpaper** to **Subtle** (6%), **Medium** (10%), **Strong** (15%)
+or **Off** (default).
 Blur needs compositor support. The sidebar, bars, right panel and programs that
 paint their own backgrounds stay solid. Pane headers and tabs stop taking the
 program’s colour while Wallpaper is on. With the setting installed and pane gaps

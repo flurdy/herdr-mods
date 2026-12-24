@@ -61,7 +61,8 @@ def add_wallpaper(layout):
         "main": {"background": clear, "content": {"pane": {"background": clear}}},
         "panel": {"background": "surface"},
     }
-    amounts = ("3", "6", "9", "12", "15")
+    # Percent of wallpaper. Settings fits four short buttons on one line.
+    amounts = {"6": "Subtle", "10": "Medium", "15": "Strong"}
     layout["options"]["wallpaper"] = {
         "kind": "choice",
         "label": "Wallpaper",
@@ -69,7 +70,7 @@ def add_wallpaper(layout):
         "default": "off",
         "choices": [
             {"value": "off", "label": "Off"},
-            *({"value": amount, "label": f"{amount}%"} for amount in amounts),
+            *({"value": amount, "label": label} for amount, label in amounts.items()),
         ],
         "set": {amount: copy.deepcopy(shown) for amount in amounts},
     }
