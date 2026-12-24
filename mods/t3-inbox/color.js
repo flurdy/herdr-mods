@@ -13,6 +13,3 @@ export function alpha(color, share) {
   const own = hex.length === 8 ? parseInt(hex.slice(6), 16) : 255;
   return `#${hex.slice(0, 6)}${Math.round(own * parseInt(share, 16) / 255).toString(16).padStart(2, "0")}`;
 }
-
-/** `color` without its transparency, for a card that floats over text: a see-through theme must not let that text through. */
-export const solid = (color) => /^#[0-9a-f]{8}$/i.test(color ?? "") ? color.slice(0, 7) : color;

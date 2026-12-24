@@ -26,6 +26,12 @@ BACKUPS = ".herdr-mods-backup"
 INBOX = Path("mods/t3-inbox")
 
 
+def nodes(node):
+    yield node
+    for child in node.get("children", []):
+        yield from nodes(child)
+
+
 def without_prs():
     layout = json.loads((ROOT / LAYOUT).read_text())
     panel = layout["children"][1]["children"][1]["children"][1]["children"][1]
@@ -469,6 +475,11 @@ class Installation(unittest.TestCase):
         layout = json.loads(dest.read_text())
         self.assertTrue(layout["window_blur"])
         self.assertEqual(layout["terminal_opacity"], 0)
+        at = {n["id"]: n for n in nodes(layout) if "id" in n}
+        self.assertEqual(at["root"]["background"], "canvas")
+        for solid in ("sidebar", "tabs", "sheet-right-margin", "work-bottom"):
+            self.assertEqual(at[solid]["background"], "chrome")
+        self.assertEqual(at["panel"]["background"], "surface")
         # Rounded corners are ignored behind blur; a radius is not.
         for choice in layout["options"]["pane_gaps"]["set"].values():
             pane = choice["main"]["content"]["pane"]

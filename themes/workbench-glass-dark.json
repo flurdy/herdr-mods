@@ -23,9 +23,7 @@
   ],
   "colors": {
     "background": "#17191d66",
-    "chrome": "#101114b8",
-    "canvas": "#00000000",
-    "muted": "#c6c8cd",
-    "dim": "#a4a6ab"
+    "canvas": "#101114c8",
+    "chrome": "#101114"
   }
 }

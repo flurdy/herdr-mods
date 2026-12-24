@@ -41,19 +41,28 @@ def nodes(node):
 
 
 def glass(layout):
-    """Let a see-through theme show the blurred desktop. Solid themes stay solid."""
+    """Let a see-through theme show the blurred desktop behind the terminals only."""
     clear = "#00000000"
     at = {n["id"]: n for n in nodes(layout)}
-    layout.update(window_blur=True, terminal_opacity=0)
+    layout.update(window_blur=True, terminal_opacity=0, background="canvas")
+    for solid in (
+        "sidebar",
+        "tabs",
+        "sheet-left-margin",
+        "sheet-right-margin",
+        "work-bottom",
+    ):
+        at[solid]["background"] = "chrome"
+    # The theme's solid background, where "background" itself is see-through.
+    at["panel"]["background"] = "surface"
     # Paint each area once: stacked tints would hide the desktop again.
     at["sheet"]["background"] = at["main"]["background"] = clear
-    at["panel"]["background"] = "background"
     for choice in layout["options"]["pane_gaps"]["set"].values():
         choice["sheet"]["background"] = choice["main"]["background"] = clear
         # Herdr ignores corners behind blur, but still draws a radius.
         rounded = {"corners": None, "radius": 11}
         choice["main"]["content"]["pane"].update(rounded)
-        choice["panel"].update(rounded)
+        choice["panel"].update(rounded, background="surface")
 
 
 def upgraded_layout(original, upgrade="changes"):

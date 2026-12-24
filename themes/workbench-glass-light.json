@@ -22,10 +22,8 @@
     "#111214"
   ],
   "colors": {
-    "background": "#ffffff80",
-    "chrome": "#f1f1eebf",
-    "canvas": "#00000000",
-    "muted": "#3c3d42",
-    "dim": "#55565c"
+    "background": "#ffffff66",
+    "canvas": "#f1f1eec8",
+    "chrome": "#f1f1ee"
   }
 }

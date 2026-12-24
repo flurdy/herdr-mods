@@ -16,21 +16,15 @@ const contrast = (a, b) => {
 };
 
 for (const [name, worst] of [["dark", [255, 255, 255]], ["light", [0, 0, 0]]]) {
-  test(`${name} glass stays readable over the worst wallpaper`, () => {
+  test(`${name} glass keeps the chrome solid and terminals readable over the worst wallpaper`, () => {
     const theme = JSON.parse(read(`themes/workbench-glass-${name}.json`));
-    const { chrome, background, muted, dim } = theme.colors;
-    const sidebar = over(chrome, worst), pane = over(background, sidebar);
+    const { chrome, background, canvas } = theme.colors;
+    for (const solid of [chrome, theme.background]) assert.match(solid, /^#[0-9a-f]{6}$/);
+    for (const clear of [background, canvas]) assert.match(clear, /^#[0-9a-f]{8}$/);
+    const pane = over(background, over(canvas, worst));
     assert.ok(contrast(channels(theme.foreground), pane) >= 7);
-    assert.ok(contrast(channels(muted), sidebar) >= 4.5);
-    assert.ok(contrast(channels(dim), sidebar) >= 3);
     // Herdr drops the alpha here for reversed text and unfocused panes, so the colour itself must be real.
     assert.equal(background.slice(0, 7), theme.background);
     assert.equal(theme.ansi.length, 16);
   });
 }
-
-test("cards that float over text stay solid", () => {
-  for (const file of ["tip.js", "details.js", "list-view.js"]) {
-    assert.doesNotMatch(read(`mods/t3-inbox/${file}`), /\.bg\(t\.chrome\)/);
-  }
-});
