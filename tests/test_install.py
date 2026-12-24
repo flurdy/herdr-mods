@@ -460,61 +460,64 @@ class Installation(unittest.TestCase):
             self.make("enable-prs", success=False)
             self.assertEqual(dest.read_text(), layout)
 
-    def test_glass_is_opt_in_and_survives_later_upgrades(self):
+    def test_wallpaper_is_opt_in_and_survives_tints_and_later_upgrades(self):
         dest = self.home / LAYOUT
         original = json.dumps(without_prs())
         dest.write_text(original)
         for name in MODS:
             shutil.copytree(ROOT / "mods" / name, self.home / "mods" / name)
-        themes = self.home / "themes"
         keys = (self.home / "keys.json").read_bytes()
-        self.assertIn(b"workbench-glass-dark.json", self.make("glass-plan"))
-        self.assertFalse(themes.exists())
+        self.assertIn(b"Wallpaper", self.make("wallpaper-plan"))
         self.assertEqual(dest.read_text(), original)
-        self.make("enable-glass")
+        self.make("enable-wallpaper")
         layout = json.loads(dest.read_text())
         self.assertTrue(layout["window_blur"])
-        self.assertEqual(layout["terminal_opacity"], 0)
-        at = {n["id"]: n for n in nodes(layout) if "id" in n}
-        self.assertEqual(at["root"]["background"], "canvas")
-        for solid in ("sidebar", "tabs", "sheet-right-margin", "work-bottom"):
-            self.assertEqual(at[solid]["background"], "chrome")
-        self.assertEqual(at["panel"]["background"], "surface")
+        self.assertNotIn("terminal_opacity", layout)
+        option = layout["options"]["wallpaper"]
+        self.assertEqual(option["default"], "off")
+        values = [choice["value"] for choice in option["choices"]]
+        self.assertEqual(set(option["set"]), set(values) - {"off"})
+        # The last option wins, so this one must follow Pane gaps.
+        self.assertEqual(list(layout["options"])[-1], "wallpaper")
+        known = {n["id"] for n in nodes(layout)}
+        for shown in option["set"].values():
+            self.assertEqual(shown["root"]["terminal_opacity"], 0)
+            self.assertLessEqual(set(shown), known)
         # Rounded corners are ignored behind blur; a radius is not.
         for choice in layout["options"]["pane_gaps"]["set"].values():
             pane = choice["main"]["content"]["pane"]
             self.assertEqual((pane["corners"], pane["radius"]), (None, 11))
-        self.assertEqual(
-            {path.name for path in themes.iterdir()},
-            {"workbench-glass-dark.json", "workbench-glass-light.json"},
-        )
+        self.assertFalse((self.home / "themes").exists())
         self.assertEqual((self.home / "keys.json").read_bytes(), keys)
         self.make("verify-apply")
-        self.make("enable-glass")
+        self.make("enable-wallpaper")
         (backup,) = (self.home / BACKUPS).iterdir()
         self.assertEqual((backup / LAYOUT).read_text(), original)
+        # The tab bar keeps the current theme's tint in the layout.
+        layout["colors"] = {"background": "#17191df0"}
+        dest.write_text(json.dumps(layout))
+        self.make("verify-apply")
         self.make("enable-prs")
-        self.assertTrue(json.loads(dest.read_text())["window_blur"])
+        self.assertEqual(json.loads(dest.read_text())["colors"], layout["colors"])
         self.make("verify-apply")
 
-    def test_glass_refuses_edited_layouts_and_themes(self):
+    def test_wallpaper_refuses_personal_edits(self):
         dest = self.home / LAYOUT
         for name in MODS:
             shutil.copytree(ROOT / "mods" / name, self.home / "mods" / name)
-        edited = json.loads((ROOT / LAYOUT).read_text())
-        edited["window_blur"] = True
-        dest.write_text(json.dumps(edited))
-        self.make("enable-glass", success=False)
-        self.assertEqual(json.loads(dest.read_text()), edited)
-        self.assertFalse((self.home / "themes").exists())
-        original = (ROOT / LAYOUT).read_text()
-        dest.write_text(original)
-        theme = self.home / "themes/workbench-glass-dark.json"
-        theme.parent.mkdir()
-        theme.write_text("{}")
-        self.make("enable-glass", success=False)
-        self.assertEqual(theme.read_text(), "{}")
-        self.assertEqual(dest.read_text(), original)
+        base = json.loads((ROOT / LAYOUT).read_text())
+        dest.write_text(json.dumps(base))
+        self.make("enable-wallpaper")
+        ready = json.loads(dest.read_text())
+        for layout in (
+            {**base, "window_blur": True},
+            {**base, "colors": {"background": "#17191df0"}},
+            {**ready, "colors": {"accent": "#17191df0"}},
+            {**ready, "colors": {"background": "#17191d"}},
+        ):
+            dest.write_text(json.dumps(layout))
+            self.make("enable-wallpaper", success=False)
+            self.assertEqual(json.loads(dest.read_text()), layout)
 
     def test_layout_upgrade_does_not_need_link_hints(self):
         (self.home / LAYOUT).write_text(json.dumps(without_usage()))

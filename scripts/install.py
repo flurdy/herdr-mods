@@ -25,10 +25,6 @@ MODS = (
 )
 LAYOUT = Path("layouts/workbench.json")
 LEGACY = Path("layouts/inbox-trial.json")
-THEMES = (
-    Path("themes/workbench-glass-dark.json"),
-    Path("themes/workbench-glass-light.json"),
-)
 WINDOW_BUTTONS = ("minimize_button", "maximize_button", "close_button")
 GENERATED = {"gpui-kit.d.ts", "herdr.d.ts", "jsconfig.json"}
 BACKUPS = ".herdr-mods-backup"
@@ -40,29 +36,43 @@ def nodes(node):
         yield from nodes(child)
 
 
-def glass(layout):
-    """Let a see-through theme show the blurred desktop behind the terminals only."""
+def add_wallpaper(layout):
+    """Offer the blurred desktop behind the terminals. Off leaves the layout solid."""
     clear = "#00000000"
-    at = {n["id"]: n for n in nodes(layout)}
-    layout.update(window_blur=True, terminal_opacity=0, background="canvas")
-    for solid in (
+    layout["window_blur"] = True
+    for choice in layout["options"]["pane_gaps"]["set"].values():
+        # Herdr ignores corners behind blur, but still draws a radius.
+        rounded = {"corners": None, "radius": 11}
+        choice["main"]["content"]["pane"].update(rounded)
+        choice["panel"].update(rounded)
+    # The window's base coat already tints the terminals. Clear what lies over it there
+    # and paint the rest solid; "surface" is the theme's solid background.
+    chrome = (
         "sidebar",
         "tabs",
         "sheet-left-margin",
         "sheet-right-margin",
         "work-bottom",
-    ):
-        at[solid]["background"] = "chrome"
-    # The theme's solid background, where "background" itself is see-through.
-    at["panel"]["background"] = "surface"
-    # Paint each area once: stacked tints would hide the desktop again.
-    at["sheet"]["background"] = at["main"]["background"] = clear
-    for choice in layout["options"]["pane_gaps"]["set"].values():
-        choice["sheet"]["background"] = choice["main"]["background"] = clear
-        # Herdr ignores corners behind blur, but still draws a radius.
-        rounded = {"corners": None, "radius": 11}
-        choice["main"]["content"]["pane"].update(rounded)
-        choice["panel"].update(rounded, background="surface")
+    )
+    shown = {
+        "root": {"background": clear, "terminal_opacity": 0},
+        **{name: {"background": "chrome"} for name in chrome},
+        "sheet": {"background": clear},
+        "main": {"background": clear, "content": {"pane": {"background": clear}}},
+        "panel": {"background": "surface"},
+    }
+    amounts = ("3", "6", "9", "12", "15")
+    layout["options"]["wallpaper"] = {
+        "kind": "choice",
+        "label": "Wallpaper",
+        "description": "How much blurred wallpaper shows behind the terminals.",
+        "default": "off",
+        "choices": [
+            {"value": "off", "label": "Off"},
+            *({"value": amount, "label": f"{amount}%"} for amount in amounts),
+        ],
+        "set": {amount: copy.deepcopy(shown) for amount in amounts},
+    }
 
 
 def upgraded_layout(original, upgrade="changes"):
@@ -70,8 +80,9 @@ def upgraded_layout(original, upgrade="changes"):
     layout = json.loads(original)
 
     expected = json.loads((ROOT / LAYOUT).read_text())
-    if layout.get("window_blur"):
-        glass(expected)
+    wallpaper = "wallpaper" in layout.get("options", {})
+    if wallpaper:
+        add_wallpaper(expected)
     target = {n["id"]: n for n in nodes(expected)}
     old = False
     for node in nodes(layout):
@@ -143,6 +154,13 @@ def upgraded_layout(original, upgrade="changes"):
     # The original local layout was cloned via main-spaces and seeded once.
     # Neither the intermediate clone nor the seed is required on a fresh host.
     current = copy.deepcopy(layout)
+    # The tab bar keeps the current theme's tint here while Wallpaper is on.
+    if wallpaper and re.fullmatch(
+        r"#[0-9a-f]{8}", current.get("colors", {}).get("background", "")
+    ):
+        del current["colors"]["background"]
+        if not current["colors"]:
+            del current["colors"]
     if current.get("cloned_from", {}).get("name") == "main-spaces":
         current["cloned_from"]["name"] = "main"
 
@@ -154,8 +172,8 @@ def upgraded_layout(original, upgrade="changes"):
         raise ValueError(
             "Unexpected Workbench layout; refusing to overwrite personal edits"
         )
-    if upgrade == "glass" and not layout.get("window_blur"):
-        glass(layout)
+    if upgrade == "wallpaper" and not wallpaper:
+        add_wallpaper(layout)
         old = True
     return layout if old else None
 
@@ -307,7 +325,7 @@ def enable_panel(home, write, upgrade):
             "add switches for the Minimise, Maximise and Close buttons",
         ),
         "prs": ("pull-requests", "add the PRs right panel tool"),
-        "glass": ("t3-inbox", "let see-through themes show the blurred desktop"),
+        "wallpaper": ("workspace-tabs", "add the Wallpaper setting"),
     }[upgrade]
     prefix = upgrade + "-"
     mod = home / "mods" / name
@@ -365,26 +383,6 @@ def enable_panel(home, write, upgrade):
             new.replace(dest)
 
 
-def enable_glass(home, write):
-    folder = home / "themes"
-    if folder.is_symlink():
-        raise ValueError(f"Refusing redirected themes folder: {folder}")
-    missing = []
-    for relative in THEMES:
-        dest = home / relative
-        if not os.path.lexists(dest):
-            missing.append(relative)
-        elif dest.is_symlink() or dest.read_bytes() != (ROOT / relative).read_bytes():
-            raise ValueError(f"Refusing to replace a different theme: {dest}")
-    enable_panel(home, write, "glass")
-    for relative in missing:
-        print(f"Add theme: {home / relative}")
-        if write:
-            folder.mkdir(exist_ok=True)
-            with open(home / relative, "xb") as output:
-                output.write((ROOT / relative).read_bytes())
-
-
 def configure_usage(home, write):
     app_folders(home)
     dest = home / "account-usage.json"
@@ -431,10 +429,15 @@ def main(action):
     if action in ("usage-config-plan", "configure-usage"):
         configure_usage(home, write=action == "configure-usage")
         return
-    if action in ("glass-plan", "enable-glass"):
-        enable_glass(home, write=action == "enable-glass")
-        return
-    for upgrade in ("changes", "panels", "spaces", "usage", "buttons", "prs"):
+    for upgrade in (
+        "changes",
+        "panels",
+        "spaces",
+        "usage",
+        "buttons",
+        "prs",
+        "wallpaper",
+    ):
         if action in (f"{upgrade}-plan", f"enable-{upgrade}"):
             enable_panel(home, write=action.startswith("enable-"), upgrade=upgrade)
             return

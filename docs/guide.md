@@ -49,20 +49,18 @@ to give the tabs more room. **Settings > Look** has a switch each for **Minimise
 **Maximise** and **Close**. All three show by default. Existing layout copies need the
 [upgrade below](#older-layouts) first.
 
-## See-through look
+## Wallpaper
 
-Workbench can show your desktop wallpaper, blurred, behind the terminals. The sidebar,
-top bar and right panel stay solid. It is opt-in and needs a standalone layout copy, not a linked one.
+Your desktop wallpaper can show, blurred, behind the terminals. It works with any theme,
+light or dark. The sidebar, top bar and right panel stay solid.
 
-1. Run `make glass-plan`, then `make enable-glass`. It backs up the layout and adds two themes.
-2. In **Settings > Look**, pick **workbench-glass-dark** or **workbench-glass-light**. Herdr keeps one theme for light mode and one for dark, so pick the one for the mode you use.
-
-To go solid again, pick any other theme. To undo it fully, also restore the saved layout
-from `.herdr-mods-backup/glass-*/layouts/`.
+1. Run `make wallpaper-plan`, then `make enable-wallpaper`. It backs up the layout and adds the setting. It needs a standalone layout copy, not a linked one.
+2. In **Settings > Look**, set **Wallpaper** to 3%, 6%, 9%, 12% or 15%. It starts **Off**.
 
 - The blur needs a compositor that supports it. Tested on Niri 26.04, with no Niri settings needed.
-- Programs that paint their own background stay solid. While enabled, pane headers and tabs no longer take on that program’s colour, whichever theme you use.
-- With pane gaps off, the corners are square. With gaps on, a little wallpaper shows between panes too.
+- Programs that paint their own background stay solid. While Wallpaper is on, pane headers and tabs don’t take on that program’s colour.
+- Once the setting is added, panes have square corners when pane gaps are off, even with Wallpaper off.
+- While it’s on, the tab bar keeps one colour in `layouts/workbench.json` in step with your theme (`colors.background`). Set Wallpaper to Off before removing or replacing the tab bar.
 
 ## Link Hints
 
@@ -137,7 +135,7 @@ backs up the matching standalone layout first. Review custom layouts manually.
 | [Separate panels but no Usage](usage.md#existing-standalone-layouts) | `make usage-plan` | `make enable-usage` |
 | No [window button](#window-buttons) switches | `make buttons-plan` | `make enable-buttons` |
 | [No PRs panel](pull-requests.md#adding-it-to-an-existing-layout-copy) | `make prs-plan` | `make enable-prs` |
-| Optional [see-through look](#see-through-look) | `make glass-plan` | `make enable-glass` |
+| Optional [Wallpaper](#wallpaper) setting | `make wallpaper-plan` | `make enable-wallpaper` |
 
 The Spaces upgrade lowers only the minimum from 90px to 32px. Restore the saved layout
 from `.herdr-mods-backup/spaces-*/layouts/` to undo it.

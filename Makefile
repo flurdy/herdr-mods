@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-INSTALL_TARGETS := apply-plan apply verify-apply update-plan update changes-plan enable-changes panels-plan enable-panels spaces-plan enable-spaces usage-plan enable-usage buttons-plan enable-buttons prs-plan enable-prs glass-plan enable-glass usage-config-plan configure-usage
+INSTALL_TARGETS := apply-plan apply verify-apply update-plan update changes-plan enable-changes panels-plan enable-panels spaces-plan enable-spaces usage-plan enable-usage buttons-plan enable-buttons prs-plan enable-prs wallpaper-plan enable-wallpaper usage-config-plan configure-usage
 .PHONY: help test check package-changes workbench-plan migrate-workbench $(INSTALL_TARGETS)
 
 help:
@@ -24,8 +24,8 @@ help:
 	@echo "enable-buttons  Back up the standalone layout and add the window button switches"
 	@echo "prs-plan      Preview the PRs right panel tool"
 	@echo "enable-prs    Install Pull Requests and back up the standalone layout before enabling it"
-	@echo "glass-plan    Preview the see-through look and its two themes"
-	@echo "enable-glass  Back up the standalone layout, allow blur and add the themes"
+	@echo "wallpaper-plan  Preview the Wallpaper setting for the terminals"
+	@echo "enable-wallpaper  Back up the standalone layout and add the Wallpaper setting"
 	@echo "usage-config-plan  Preview local auto-refresh and OpenRouter project selection"
 	@echo "configure-usage    Create account-usage.json; no overwrite or key lookup"
 

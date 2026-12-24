@@ -1,9 +1,10 @@
 // Adapted from Herdr App 0.1.21 sheet-tabs (Apache-2.0). This layout owns its tool list.
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, layoutOptions, settings } from "herdr";
+import { spaces, panes, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, layoutOptions, settings, appHome, readTextFile, writeTextFile } from "herdr";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } from "./sidebar.js";
 import { captionWidth, windowButtons } from "./window-buttons.js";
+import { retint, wantedTint } from "./wallpaper.js";
 
 
 // Same as the agents mod: drops a status glyph, keeps a leading bracket or quote.
@@ -122,6 +123,22 @@ export default class Tabs extends View {
     this.showPanel(value, cx);
   }
 
+  // Follows the Wallpaper setting and the theme. One try per change: a file that can't be written stays as it is.
+  syncWallpaper(root, t, cx) {
+    const want = wantedTint(root, layoutOptions(), t);
+    const key = want === undefined ? null : `${root.colors?.background}>${want}`;
+    if (checking() || key === this.tinting) return;
+    this.tinting = key;
+    if (key === null) return;
+    const path = `${appHome()}/layouts/${shared("layout")}.json`;
+    cx.spawn(async () => {
+      try {
+        const text = await readTextFile(path);
+        await writeTextFile(path, retint(text, want), text);
+      } catch (error) { console.warn(`Wallpaper not applied: ${error?.message ?? error}`); }
+    });
+  }
+
   syncSidebar(sidebar) {
     const previous = this.sidebarMode;
     const mode = this.sidebarMode = sidebarMode();
@@ -229,6 +246,7 @@ export default class Tabs extends View {
     const root = layout(), sidebar = findNode(root, SIDEBAR.id), w = window();
     rememberWidth(root, sidebar);
     this.syncSidebar(sidebar);
+    this.syncWallpaper(root, t, cx);
     // With the sidebar gone the sheet would touch the window's edge: give it the same margin as on the right.
     const leftMargin = findNode(root, "sheet-left-margin");
     if (leftMargin && Boolean(leftMargin.hidden) === Boolean(sidebar?.hidden))
