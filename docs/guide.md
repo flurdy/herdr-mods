@@ -41,6 +41,13 @@ Recent includes finished and idle agents. Working starts expanded and remembers 
 Each card's logo takes a colour of its agent's own, so three Pi sessions still look different.
 The draggable Huntaway bell lists blocked agents before completed ones.
 
+## Window buttons
+
+If your window manager ignores minimise or maximise, as Niri does, hide those buttons
+to give the tabs more room. **Settings > Look** has a switch each for **Minimise**,
+**Maximise** and **Close**. All three show by default. Existing layout copies need the
+[upgrade below](#older-layouts) first.
+
 ## Link Hints
 
 Press **Ctrl+Shift+H** to list the web links on the focused terminal’s screen.
@@ -112,6 +119,7 @@ backs up the matching standalone layout first. Review custom layouts manually.
 | [Two panel buttons or Beads inside Changes](workspace-changes.md#existing-installations) | `make panels-plan` | `make enable-panels` |
 | Spaces won’t fold below 90px | `make spaces-plan` | `make enable-spaces` |
 | [Separate panels but no Usage](usage.md#existing-standalone-layouts) | `make usage-plan` | `make enable-usage` |
+| No [window button](#window-buttons) switches | `make buttons-plan` | `make enable-buttons` |
 
 The Spaces upgrade lowers only the minimum from 90px to 32px. Restore the saved layout
 from `.herdr-mods-backup/spaces-*/layouts/` to undo it.

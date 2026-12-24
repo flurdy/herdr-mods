@@ -387,6 +387,42 @@ class Installation(unittest.TestCase):
         dest.write_text(two_panel_layout())
         self.make("enable-usage", success=False)
 
+    def test_window_button_switches_are_opt_in_for_existing_copies(self):
+        dest = self.home / LAYOUT
+        names = ("minimize_button", "maximize_button", "close_button")
+        expected = json.loads((ROOT / LAYOUT).read_text())
+        old = json.loads(json.dumps(expected))
+        for name in names:
+            del old["options"][name]
+        original = json.dumps(old)
+        dest.write_text(original)
+        for name in MODS:
+            shutil.copytree(ROOT / "mods" / name, self.home / "mods" / name)
+        keys = (self.home / "keys.json").read_bytes()
+        self.make("verify-apply")
+        self.assertIn(b"Minimise, Maximise and Close", self.make("buttons-plan"))
+        self.assertEqual(dest.read_text(), original)
+        self.assertFalse((self.home / BACKUPS).exists())
+        self.make("enable-buttons")
+        self.assertEqual(json.loads(dest.read_text()), expected)
+        self.assertEqual((self.home / "keys.json").read_bytes(), keys)
+        self.make("enable-buttons")
+        (backup,) = (self.home / BACKUPS).iterdir()
+        self.assertEqual((backup / LAYOUT).read_text(), original)
+        self.make("verify-apply")
+        partial = json.loads(original)
+        partial["options"]["close_button"] = expected["options"]["close_button"]
+        oldest = json.loads(two_panel_layout())
+        for name in names:
+            del oldest["options"][name]
+        for layout in (json.dumps(partial), "{}", json.dumps(oldest)):
+            dest.write_text(layout)
+            self.make("enable-buttons", success=False)
+            self.assertEqual(dest.read_text(), layout)
+        for step in ("enable-panels", "enable-usage", "enable-buttons"):
+            self.make(step)
+        self.assertEqual(json.loads(dest.read_text()), expected)
+
     def test_layout_upgrade_does_not_need_link_hints(self):
         (self.home / LAYOUT).write_text(json.dumps(without_usage()))
         for name in MODS:

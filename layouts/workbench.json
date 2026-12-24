@@ -210,6 +210,21 @@
       "kind": "switch",
       "label": "Container discovery",
       "default": false
+    },
+    "minimize_button": {
+      "kind": "switch",
+      "label": "Minimise button",
+      "default": true
+    },
+    "maximize_button": {
+      "kind": "switch",
+      "label": "Maximise button",
+      "default": true
+    },
+    "close_button": {
+      "kind": "switch",
+      "label": "Close button",
+      "default": true
     }
   },
   "type": "row",

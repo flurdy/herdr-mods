@@ -24,6 +24,7 @@ MODS = (
 )
 LAYOUT = Path("layouts/workbench.json")
 LEGACY = Path("layouts/inbox-trial.json")
+WINDOW_BUTTONS = ("minimize_button", "maximize_button", "close_button")
 GENERATED = {"gpui-kit.d.ts", "herdr.d.ts", "jsconfig.json"}
 BACKUPS = ".herdr-mods-backup"
 
@@ -68,6 +69,18 @@ def upgraded_layout(original, upgrade="changes"):
             target["panel-body"]["children"].remove(target["usage"])
     elif pair.get("tabs", {}).get("content") != {"mod": "workspace-tabs"}:
         raise ValueError("Usage requires Workspace Tabs")
+    # The three switches come as a set; a partial one is a personal edit.
+    if not any(key in layout.get("options", {}) for key in WINDOW_BUTTONS):
+        if upgrade == "buttons":
+            if pair.get("tabs", {}).get("content") != {"mod": "workspace-tabs"}:
+                raise ValueError("Enable the separate panel buttons first")
+            layout["options"].update(
+                {key: expected["options"][key] for key in WINDOW_BUTTONS}
+            )
+            old = True
+        else:
+            for key in WINDOW_BUTTONS:
+                del expected["options"][key]
     if pair.get("spaces", {}).get("min") == 90:
         if upgrade == "spaces":
             pair["spaces"]["min"] = target["spaces"]["min"]
@@ -246,6 +259,10 @@ def enable_panel(home, write, upgrade):
         ),
         "spaces": ("project-spaces", "lower only the Spaces minimum from 90 to 32 px"),
         "usage": ("account-usage", "add the Usage reminder and right panel tool"),
+        "buttons": (
+            "workspace-tabs",
+            "add switches for the Minimise, Maximise and Close buttons",
+        ),
     }[upgrade]
     prefix = upgrade + "-"
     mod = home / "mods" / name
@@ -347,7 +364,7 @@ def main(action):
     if action in ("usage-config-plan", "configure-usage"):
         configure_usage(home, write=action == "configure-usage")
         return
-    for upgrade in ("changes", "panels", "spaces", "usage"):
+    for upgrade in ("changes", "panels", "spaces", "usage", "buttons"):
         if action in (f"{upgrade}-plan", f"enable-{upgrade}"):
             enable_panel(home, write=action.startswith("enable-"), upgrade=upgrade)
             return

@@ -1,8 +1,9 @@
 // Adapted from Herdr App 0.1.21 sheet-tabs (Apache-2.0). This layout owns its tool list.
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, settings } from "herdr";
+import { spaces, panes, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, layoutOptions, settings } from "herdr";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } from "./sidebar.js";
+import { captionWidth, windowButtons } from "./window-buttons.js";
 
 
 // Same as the agents mod: drops a status glyph, keeps a leading bracket or quote.
@@ -251,13 +252,14 @@ export default class Tabs extends View {
     const enabled = tools.map(([id]) => id);
     const windows = w?.platform === "windows";
     const rowWidth = (this.rowWidth ?? Infinity) / settings().zoom;
-    const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + 16 : 0;
+    const buttons = windowButtons(w, layoutOptions());
+    const roomy = { size: windows ? 28 : 22, gap: 8, margin: 16 };
     const restore = sidebar?.hidden ? 28 : 0;
-    const compact = rowWidth - Math.max(11, lightsPadding) - 12 - captions - restore - 28 < 90;
+    const compact = rowWidth - Math.max(11, lightsPadding) - 12 - captionWidth(buttons.length, roomy) - restore - 28 < 90;
+    const caption = compact ? { size: 20, gap: 4, margin: 0 } : roomy;
     const left = Math.max(compact ? 4 : 11, lightsPadding);
     const right = compact ? 4 : 12;
-    const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;
-    const tabRoom = rowWidth - left - right - restore - captionWidth - 28;
+    const tabRoom = rowWidth - left - right - restore - captionWidth(buttons.length, caption) - 28;
     // Keep room for the active tab before giving any of it to the panels.
     const panelWidths = tools.reduce((sum, tool) => sum + tool[3], 0);
     const iconWidths = tools.length * 32;
@@ -349,7 +351,11 @@ export default class Tabs extends View {
         .on_click((_e, cx) => this.choosePanel(space, on ? null : id, cx)).child(svg(icon).size(14)).when(panelLabels, el => el.child(label));
     };
     const windowIcon = name => svg(`mods/tabs/win-${name}.svg`).size(windows && !compact ? 16 : 14);
-    const captionSize = compact ? 20 : windows ? 28 : 22;
+    const windowButton = {
+      minimize: () => button("minimize", windowIcon("min"), "Minimize", () => run("window.minimize"), !windows, caption.size),
+      maximize: () => button("maximize", windowIcon(w.maximized ? "restore" : "max"), w.maximized ? "Restore" : "Maximize", () => run("window.maximize"), !windows, caption.size),
+      close: () => button("close-window", windowIcon("close"), "Close window", () => run("window.close"), !windows, caption.size),
+    };
     return h_flex().id("sheet-tab-row").relative().size_full().min_w(0).pl(left).pr(right)
       .on_size_change(({ width }, cx) => {
         if (width === this.rowWidth) return;
@@ -377,9 +383,7 @@ export default class Tabs extends View {
       .child(div().flex_1())
       .child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center()
         .when(panelIcons, el => el.children(tools.map(([id, label, icon]) => panelButton(id, label, icon))))
-        .when(w?.buttons, el => el.child(h_flex().ml(compact ? 0 : 16).gap(compact ? 4 : 8).flex_none()
-          .child(button("minimize", windowIcon("min"), "Minimize", () => run("window.minimize"), !windows, captionSize))
-          .child(button("maximize", windowIcon(w.maximized ? "restore" : "max"), w.maximized ? "Restore" : "Maximize", () => run("window.maximize"), !windows, captionSize))
-          .child(button("close-window", windowIcon("close"), "Close window", () => run("window.close"), !windows, captionSize)))));
+        .when(buttons.length > 0, el => el.child(h_flex().ml(caption.margin).gap(caption.gap).flex_none()
+          .children(buttons.map(id => windowButton[id]())))));
   }
 }

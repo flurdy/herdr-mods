@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-INSTALL_TARGETS := apply-plan apply verify-apply update-plan update changes-plan enable-changes panels-plan enable-panels spaces-plan enable-spaces usage-plan enable-usage usage-config-plan configure-usage
+INSTALL_TARGETS := apply-plan apply verify-apply update-plan update changes-plan enable-changes panels-plan enable-panels spaces-plan enable-spaces usage-plan enable-usage buttons-plan enable-buttons usage-config-plan configure-usage
 .PHONY: help test check package-changes workbench-plan migrate-workbench $(INSTALL_TARGETS)
 
 help:
@@ -20,6 +20,8 @@ help:
 	@echo "enable-spaces Back up the standalone layout and lower the Spaces minimum"
 	@echo "usage-plan    Preview the Usage reminder and right panel tool"
 	@echo "enable-usage  Install Usage and back up the standalone layout before enabling it"
+	@echo "buttons-plan  Preview the window button switches"
+	@echo "enable-buttons  Back up the standalone layout and add the window button switches"
 	@echo "usage-config-plan  Preview local auto-refresh and OpenRouter project selection"
 	@echo "configure-usage    Create account-usage.json; no overwrite or key lookup"
 
