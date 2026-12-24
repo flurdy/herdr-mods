@@ -7,6 +7,7 @@ import { focusStop, onStop, stop } from "./focus.js";
 import { inboxTop } from "./filter.js";
 import { FIRST, MORE, ago } from "./row-model.js";
 import { projectMark } from "./project.js";
+import { solid } from "./color.js";
 
 // T3's slim rows and Show more (h-9) and its shelves' headers (h-8), logical px.
 export const SLIM = 36, SHELF = 32;
@@ -157,7 +158,7 @@ export function inboxList(view, t, model, drag, draw, cx) {
   const summaryW = view.noticeSummaryW?.[noticeSummary], undoW = view.noticeUndoW?.[noticeUndo];
   const showSummary = !(view.noticeW != null && summaryW > 0 && undoW > 0 && summaryW + 4 + undoW > view.noticeW + 0.5);
   const notice = standaloneNotice && h_flex().id(`undo-notice-${n.gen}`).absolute().left(0).right(0).top(-24).h(24).px(10).gap(4).items_center()
-    .bg(t.chrome).text_size(11).text_color(t.dim).opacity(n.shown ? 1 : 0).transition("opacity", { duration: 200, easing: "ease-out" })
+    .bg(solid(t.chrome)).text_size(11).text_color(t.dim).opacity(n.shown ? 1 : 0).transition("opacity", { duration: 200, easing: "ease-out" })
     .on_size_change(noteW("noticeW", undefined, 20))
     .when(showSummary, (el) => el.child(div().id("undo-notice-summary").flex_none().whitespace_nowrap().child(noticeSummary)))
     // As T3's InlineButton: medium, foreground, underlined on hover.

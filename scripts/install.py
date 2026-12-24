@@ -25,6 +25,10 @@ MODS = (
 )
 LAYOUT = Path("layouts/workbench.json")
 LEGACY = Path("layouts/inbox-trial.json")
+THEMES = (
+    Path("themes/workbench-glass-dark.json"),
+    Path("themes/workbench-glass-light.json"),
+)
 WINDOW_BUTTONS = ("minimize_button", "maximize_button", "close_button")
 GENERATED = {"gpui-kit.d.ts", "herdr.d.ts", "jsconfig.json"}
 BACKUPS = ".herdr-mods-backup"
@@ -36,11 +40,29 @@ def nodes(node):
         yield from nodes(child)
 
 
+def glass(layout):
+    """Let a see-through theme show the blurred desktop. Solid themes stay solid."""
+    clear = "#00000000"
+    at = {n["id"]: n for n in nodes(layout)}
+    layout.update(window_blur=True, terminal_opacity=0)
+    # Paint each area once: stacked tints would hide the desktop again.
+    at["sheet"]["background"] = at["main"]["background"] = clear
+    at["panel"]["background"] = "background"
+    for choice in layout["options"]["pane_gaps"]["set"].values():
+        choice["sheet"]["background"] = choice["main"]["background"] = clear
+        # Herdr ignores corners behind blur, but still draws a radius.
+        rounded = {"corners": None, "radius": 11}
+        choice["main"]["content"]["pane"].update(rounded)
+        choice["panel"].update(rounded)
+
+
 def upgraded_layout(original, upgrade="changes"):
     """Accept exact supported layouts; return only the requested upgrade."""
     layout = json.loads(original)
 
     expected = json.loads((ROOT / LAYOUT).read_text())
+    if layout.get("window_blur"):
+        glass(expected)
     target = {n["id"]: n for n in nodes(expected)}
     old = False
     for node in nodes(layout):
@@ -123,6 +145,9 @@ def upgraded_layout(original, upgrade="changes"):
         raise ValueError(
             "Unexpected Workbench layout; refusing to overwrite personal edits"
         )
+    if upgrade == "glass" and not layout.get("window_blur"):
+        glass(layout)
+        old = True
     return layout if old else None
 
 
@@ -273,6 +298,7 @@ def enable_panel(home, write, upgrade):
             "add switches for the Minimise, Maximise and Close buttons",
         ),
         "prs": ("pull-requests", "add the PRs right panel tool"),
+        "glass": ("t3-inbox", "let see-through themes show the blurred desktop"),
     }[upgrade]
     prefix = upgrade + "-"
     mod = home / "mods" / name
@@ -330,6 +356,26 @@ def enable_panel(home, write, upgrade):
             new.replace(dest)
 
 
+def enable_glass(home, write):
+    folder = home / "themes"
+    if folder.is_symlink():
+        raise ValueError(f"Refusing redirected themes folder: {folder}")
+    missing = []
+    for relative in THEMES:
+        dest = home / relative
+        if not os.path.lexists(dest):
+            missing.append(relative)
+        elif dest.is_symlink() or dest.read_bytes() != (ROOT / relative).read_bytes():
+            raise ValueError(f"Refusing to replace a different theme: {dest}")
+    enable_panel(home, write, "glass")
+    for relative in missing:
+        print(f"Add theme: {home / relative}")
+        if write:
+            folder.mkdir(exist_ok=True)
+            with open(home / relative, "xb") as output:
+                output.write((ROOT / relative).read_bytes())
+
+
 def configure_usage(home, write):
     app_folders(home)
     dest = home / "account-usage.json"
@@ -375,6 +421,9 @@ def main(action):
     home = Path(os.environ.get("HERDR_APP_HOME", Path.home() / ".config/herdr-app"))
     if action in ("usage-config-plan", "configure-usage"):
         configure_usage(home, write=action == "configure-usage")
+        return
+    if action in ("glass-plan", "enable-glass"):
+        enable_glass(home, write=action == "enable-glass")
         return
     for upgrade in ("changes", "panels", "spaces", "usage", "buttons", "prs"):
         if action in (f"{upgrade}-plan", f"enable-{upgrade}"):

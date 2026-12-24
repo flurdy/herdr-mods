@@ -49,6 +49,21 @@ to give the tabs more room. **Settings > Look** has a switch each for **Minimise
 **Maximise** and **Close**. All three show by default. Existing layout copies need the
 [upgrade below](#older-layouts) first.
 
+## See-through look
+
+Workbench can show your desktop wallpaper, blurred, behind everything including the
+terminals. It is opt-in and needs a standalone layout copy, not a linked one.
+
+1. Run `make glass-plan`, then `make enable-glass`. It backs up the layout and adds two themes.
+2. In **Settings > Look**, pick **workbench-glass-dark** or **workbench-glass-light**.
+
+To go solid again, pick any other theme. To undo it fully, also restore the saved layout
+from `.herdr-mods-backup/glass-*/layouts/`.
+
+- The blur needs a compositor that supports it. Tested on Niri 26.04, with no Niri settings needed.
+- Programs that paint their own background stay solid. While enabled, pane headers and tabs no longer take on that program’s colour, whichever theme you use.
+- With pane gaps off, the corners are square.
+
 ## Link Hints
 
 Press **Ctrl+Shift+H** to list the web links on the focused terminal’s screen.
@@ -122,6 +137,7 @@ backs up the matching standalone layout first. Review custom layouts manually.
 | [Separate panels but no Usage](usage.md#existing-standalone-layouts) | `make usage-plan` | `make enable-usage` |
 | No [window button](#window-buttons) switches | `make buttons-plan` | `make enable-buttons` |
 | [No PRs panel](pull-requests.md#adding-it-to-an-existing-layout-copy) | `make prs-plan` | `make enable-prs` |
+| Optional [see-through look](#see-through-look) | `make glass-plan` | `make enable-glass` |
 
 The Spaces upgrade lowers only the minimum from 90px to 32px. Restore the saved layout
 from `.herdr-mods-backup/spaces-*/layouts/` to undo it.

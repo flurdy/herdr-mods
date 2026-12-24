@@ -454,6 +454,57 @@ class Installation(unittest.TestCase):
             self.make("enable-prs", success=False)
             self.assertEqual(dest.read_text(), layout)
 
+    def test_glass_is_opt_in_and_survives_later_upgrades(self):
+        dest = self.home / LAYOUT
+        original = json.dumps(without_prs())
+        dest.write_text(original)
+        for name in MODS:
+            shutil.copytree(ROOT / "mods" / name, self.home / "mods" / name)
+        themes = self.home / "themes"
+        keys = (self.home / "keys.json").read_bytes()
+        self.assertIn(b"workbench-glass-dark.json", self.make("glass-plan"))
+        self.assertFalse(themes.exists())
+        self.assertEqual(dest.read_text(), original)
+        self.make("enable-glass")
+        layout = json.loads(dest.read_text())
+        self.assertTrue(layout["window_blur"])
+        self.assertEqual(layout["terminal_opacity"], 0)
+        # Rounded corners are ignored behind blur; a radius is not.
+        for choice in layout["options"]["pane_gaps"]["set"].values():
+            pane = choice["main"]["content"]["pane"]
+            self.assertEqual((pane["corners"], pane["radius"]), (None, 11))
+        self.assertEqual(
+            {path.name for path in themes.iterdir()},
+            {"workbench-glass-dark.json", "workbench-glass-light.json"},
+        )
+        self.assertEqual((self.home / "keys.json").read_bytes(), keys)
+        self.make("verify-apply")
+        self.make("enable-glass")
+        (backup,) = (self.home / BACKUPS).iterdir()
+        self.assertEqual((backup / LAYOUT).read_text(), original)
+        self.make("enable-prs")
+        self.assertTrue(json.loads(dest.read_text())["window_blur"])
+        self.make("verify-apply")
+
+    def test_glass_refuses_edited_layouts_and_themes(self):
+        dest = self.home / LAYOUT
+        for name in MODS:
+            shutil.copytree(ROOT / "mods" / name, self.home / "mods" / name)
+        edited = json.loads((ROOT / LAYOUT).read_text())
+        edited["window_blur"] = True
+        dest.write_text(json.dumps(edited))
+        self.make("enable-glass", success=False)
+        self.assertEqual(json.loads(dest.read_text()), edited)
+        self.assertFalse((self.home / "themes").exists())
+        original = (ROOT / LAYOUT).read_text()
+        dest.write_text(original)
+        theme = self.home / "themes/workbench-glass-dark.json"
+        theme.parent.mkdir()
+        theme.write_text("{}")
+        self.make("enable-glass", success=False)
+        self.assertEqual(theme.read_text(), "{}")
+        self.assertEqual(dest.read_text(), original)
+
     def test_layout_upgrade_does_not_need_link_hints(self):
         (self.home / LAYOUT).write_text(json.dumps(without_usage()))
         for name in MODS:

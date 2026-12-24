@@ -9,7 +9,7 @@
     "repository": "https://github.com/JinJieBeWater/herdr-t3-inbox",
     "commit": "cb0282db70cf0d4a40bc9c935c071deb32083c70",
     "path": "mods/t3-inbox",
-    "changes": "Layout owns placement. Working precedes finished/idle cards in rendering, navigation, search ties and settle focus. Group headings have counts and dividers. Cards use larger program logos in a color of each agent's own (agent-look.js; pictures get a ring) and sidebar Space marks (local copies of project-spaces/colors.js and marks.js). Settled rows show a small program icon when the title fits. Excludes upstream test harness."
+    "changes": "Layout owns placement. Working precedes finished/idle cards in rendering, navigation, search ties and settle focus. Group headings have counts and dividers. Cards use larger program logos in a color of each agent's own (agent-look.js; pictures get a ring) and sidebar Space marks (local copies of project-spaces/colors.js and marks.js). Settled rows show a small program icon when the title fits. The layout paints the list background, and floating cards stay solid in see-through themes. Excludes upstream test harness."
   },
   "huntaway-inbox": {
     "repository": "https://github.com/Hon-Lu/herdr-threads",

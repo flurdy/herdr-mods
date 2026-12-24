@@ -376,7 +376,8 @@ export default class Inbox extends View {
     if (props()?.customSnooze) return customView(this);
     const t = theme(), zoom = Number(settings()?.zoom) || 1;
     const model = this.compute(cx, false), { cards, ordered, napRows, inView, inboxMode } = model;
-    const tree = v_flex().id("t3-inbox-root").relative().size_full().min_h(0).bg(t.chrome).text_size(14)
+    // The layout paints the sidebar: a second coat would show as a darker block in a see-through theme.
+    const tree = v_flex().id("t3-inbox-root").relative().size_full().min_h(0).text_size(14)
       .on_size_change((size) => { this.height = size.height / zoom; this.width = size.width / zoom; });
     let drawn = new Set();
     const { query } = this.inline;
