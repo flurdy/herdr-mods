@@ -65,7 +65,8 @@ export function states(row) {
 
 // Commands to hand to an agent. The panel never runs one itself.
 export function actions(row) {
-  const selector = `${row.host === 'github.com' ? '' : row.host + '/'}${row.repo}#${row.number}`;
+  // Always name the host: an agent's default can be another one (GH_HOST).
+  const selector = `${row.host}/${row.repo}#${row.number}`;
   if (row.kind === 'request') {
     return row.available && !row.draft ? [{label:'Review', command:`/review-pr ${selector}`, send:true}] : [];
   }

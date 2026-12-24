@@ -15,8 +15,8 @@ test('a healthy PR shows its state and needs no command', () => {
 });
 
 test('each state offers only its own command', () => {
-  assert.deepEqual(commands(pr({threads:2})), ['/review-comments acme/api#12']);
-  assert.deepEqual(commands(pr({decision:'CHANGES_REQUESTED'})), ['/review-comments acme/api#12']);
+  assert.deepEqual(commands(pr({threads:2})), ['/review-comments github.com/acme/api#12']);
+  assert.deepEqual(commands(pr({decision:'CHANGES_REQUESTED'})), ['/review-comments github.com/acme/api#12']);
   assert.deepEqual(commands(pr({decision:'REVIEW_REQUIRED', approvals:0})), ['/request-review https://github.com/acme/api/pull/12']);
   for (const row of [pr({behind:3}), pr({mergeable:'CONFLICTING'}), pr({behind:null, merge:'BEHIND'})]) {
     assert.deepEqual(commands(row), ['/rebase']);
@@ -60,7 +60,7 @@ test('states read plainly', () => {
 
 test('review requests offer a review only when current and ready', () => {
   const ask = over => pr({kind:'request', author:'sam', available:true, team:false, ci:'SUCCESS', ...over});
-  assert.deepEqual(commands(ask()), ['/review-pr acme/api#12']);
+  assert.deepEqual(commands(ask()), ['/review-pr github.com/acme/api#12']);
   assert.deepEqual(commands(ask({draft:true})), []);
   assert.deepEqual(commands(ask({available:false})), []);
   assert.deepEqual(texts(ask({available:false})), ['Status unknown']);
