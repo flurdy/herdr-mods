@@ -7,6 +7,9 @@ See which agents need you, switch projects and review changes without leaving th
 
 ## What’s included
 
+Workbench combines original mods with community mods, some customised and others included unchanged.
+See [Credits](#credits) for the projects we build on.
+
 | Tool | What you can do |
 | --- | --- |
 | [Project Spaces](docs/guide.md#spaces) | Reopen projects from bookmarks and spot commits to push or pull. |
@@ -46,6 +49,16 @@ Select **Workbench** in Herdr. The installer leaves existing layouts, shortcuts 
 - [ai-tools](https://github.com/flurdy/ai-tools) — workspace discovery and quota helpers.
 - [agent-skills](https://github.com/flurdy/agent-skills) — Herdr guidance and multi-store Beads discovery.
 - [pi-statusline](https://github.com/flurdy/pi-statusline) — a Pi footer with matching account gauges.
+
+## Credits
+
+- **Workbench** adapts the default [Herdr App](https://github.com/herdrdev/herdr-app) layout. **Workspace Tabs** extends Herdr’s `sheet-tabs` so each Space remembers its selected tool. **Changes** adapts Herdr’s diff viewer to review changes across repositories.
+- **Project Spaces** builds on Spaces Sidebar from [Herdr Power Tools](https://github.com/stefanoginella/herdr-powertools), adding project bookmarks and Git status indicators.
+- **T3 Inbox** adapts [Herdr T3 Inbox](https://github.com/JinJieBeWater/herdr-t3-inbox) to put running agents ahead of finished and idle ones and give each agent a distinct colour.
+- **Huntaway** uses the inbox mod from [Herdr Threads](https://github.com/Hon-Lu/herdr-threads) unchanged.
+- **Link Hints** simplifies [Herdr Inline Selectors](https://github.com/diegoeche/herdr-link-hints) to focus on opening and copying web links.
+
+See [upstream.json](upstream.json) for community mod versions and changes, and [NOTICE](NOTICE) for attribution and licence details.
 
 ## License
 
