@@ -23,13 +23,14 @@ Herdr needs `/usr/bin/env`, Node 22.19+ on `PATH` and a trusted host login envir
 
 - `~/bin/claude-quota` and `~/bin/codex-quota` use signed-in host CLIs on `PATH`.
   They read Claude Code’s `/usage` and Codex `account/rateLimits/read`, not inference.
-  The secondary Claude profile is deliberately unavailable. Don’t point host helpers at client folders.
+  Extra Claude profiles are opt-in. Never point host helpers at client folders.
 - `~/bin/openrouter-quota` uses `secret-api-key` on `PATH` to read the selected keyring
   project’s `openrouter_management` entry for one credits request. The mod never receives the key.
 
 ## Configuration
 
-By default all four entries appear and checks are manual. To enable automatic checks,
+By default checks are manual and only the main Claude account, Codex and OpenRouter
+appear. To enable automatic checks,
 create `account-usage.json` beside Herdr’s `settings.json`. In the Workbench checkout,
 `make usage-config-plan` previews and `make configure-usage` creates the file using the
 project name from `SECRET_API_KEY_PROJECT`. It won’t overwrite an existing file.
@@ -43,14 +44,52 @@ project name from `SECRET_API_KEY_PROJECT`. It won’t overwrite an existing fil
 }
 ```
 
-`providers` sets display order and can also include `claude-secondary`. Labels are
-for display only. `openrouterProject` is a project name visible in helper arguments,
+`providers` sets display order. Omitting `claude` from that list disables its extra
+profiles too. Labels are for display only. `openrouterProject` is a project name visible in helper arguments,
 **not a key**. If omitted, the helper uses `SECRET_API_KEY_PROJECT` from Herdr’s
 environment. Keep this file local. Never put tokens, commands or paths in it.
 Click **Refresh** after edits. Invalid settings stop checks before helpers run.
 
+## Extra Claude profiles
+
+Add `claudeProfiles` to the local file. Each entry needs a short `label` (up to 40
+characters) and **one** selector. For example, using fictitious values:
+
+```json
+{
+  "claudeProfiles": [
+    {"label": "One", "personalHost": "first"},
+    {"label": "Two", "distrobox": "second"}
+  ]
+}
+```
+
+The panel shows these cards in order after Claude. The footer always uses the main
+Claude account, even if its reading fails. Remove the old `claude-secondary` entry
+from `providers` and `labels` when migrating. If still enabled, it shows a migration
+message and never runs a helper.
+
+Selectors are distinct within each type. Use 1–128 ASCII letters, digits, dots,
+underscores or hyphens, starting with a letter or digit. Profiles require `python3`
+on the host. Choose only environments you trust and are authorised to query:
+
+- **`personalHost`** explicitly opts in a personal host login. The selector names
+  an existing private directory `~/.claude-profiles/<selector>` owned by you (mode
+  `0700`). Sign in separately with that `CLAUDE_CONFIG_DIR`. The launcher rejects
+  linked profile directories and linked credential files and runs the usual host
+  helper with that directory and a minimal environment. It cannot verify who owns
+  the account. Never register a client login here.
+- **`distrobox`** names a running, local, rootless Podman Distrobox with a separate
+  home (`--home`). Install `~/bin/claude-quota` and its dependencies **inside the
+  box**. Node and Claude must be on the box’s non-interactive PATH (including
+  `~/.local/bin` and `~/bin`); interactive shell setup is not loaded. The launcher
+  uses `/usr/bin/podman`, verifies the exact name and Distrobox label, then runs
+  the helper by container ID as your UID. It never starts a box, asks the host to
+  read the box’s credentials or falls back to a host login. Distrobox may still
+  mount host files; a separate home does not make it a security sandbox.
+
 Automatic checks run on first display and every five minutes while the reminder or
-panel is visible, not on the narrow rail alone. Failures back off per provider for
-5, 10, 20, then 30 minutes. An unexpected Claude response stops automatic Claude
-checks; investigate before refreshing or reloading. Set `autoRefresh` to `false`
-to return to manual checks.
+panel is visible, not on the narrow rail alone. This includes configured extras.
+Failures back off independently for 5, 10, 20, then 30 minutes. An unexpected Claude
+response pauses only that profile’s automatic checks; investigate before refreshing
+or reloading. Set `autoRefresh` to `false` to return to manual checks.

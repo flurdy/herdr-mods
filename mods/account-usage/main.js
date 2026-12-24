@@ -58,7 +58,10 @@ function account(t, row, now) {
       .child(text(row.label,t.foreground).flex_1().font_semibold().text_size(14))
       .when(row.at != null, el => el.child(text(`${old ? 'Stale' : 'Updated'} · ${localTime(row.at)}`,old ? t.ansi3 : t.dim)
         .text_size(11).flex_none())));
-  if (row.loading || row.error) return card.child(text(row.error ?? 'Checking…',t.muted).text_size(12));
+  if (row.loading || row.error) {
+    const message = row.error ?? 'Checking…';
+    return card.child(text(message,t.muted).id(`usage-status-${row.id}`).text_size(12).tooltip(message));
+  }
   const data = v_flex().gap(13).when(old, el => el.opacity(0.62));
   if (row.windows) {
     if (!row.windows.length) data.child(text('No limits reported',t.muted));
@@ -111,7 +114,7 @@ function reminder(t, now) {
 
 export default class AccountUsage extends View {
   init(_props, cx) {
-    usage ??= new Usage();
+    usage ??= new Usage(appHome());
     this.compact = props()?.compact === true;
     if (checking()) return;
     // Each copy invalidates only its own description. A window repaint alone
@@ -160,7 +163,7 @@ export default class AccountUsage extends View {
       .child(h_flex().h(40).px(12).flex_none().items_center().border_b(1).border_color(t.border)
         .child(div().flex_1().font_semibold().child('Usage')).child(refresh))
       .child(list)
-      .child(text(`Host accounts  ·  Local time  ·  ${usage.automatic ? 'Every 5 min' : 'Manual refresh'}`,t.dim)
+      .child(text(`Local accounts  ·  Local time  ·  ${usage.automatic ? 'Every 5 min' : 'Manual refresh'}`,t.dim)
         .text_size(11).flex_none().px(12).py(7));
   }
 }

@@ -1,4 +1,5 @@
 // The configuration selects adapters and a keyring project, never executables or credentials.
+const defaults = ['claude','codex','openrouter'];
 const providers = new Map([
   ['claude', {label:'Claude', source:'claude-code-usage', parse:claude}],
   ['claude-secondary', {label:'Claude · second profile'}],
@@ -6,18 +7,37 @@ const providers = new Map([
   ['openrouter', {label:'OpenRouter', source:'openrouter-account-credits', parse:router}],
 ]);
 
+const validLabel = value => typeof value === 'string' && value.trim() && value.length <= 40 && !/[\u0000-\u001f\u007f]/.test(value);
+const validName = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value);
+
+function extraClaude(profile) {
+  const kind = Object.hasOwn(profile, 'personalHost') ? 'personalHost' : 'distrobox';
+  const name = profile[kind];
+  if (Object.keys(profile).length !== 2 || !validName(name) || !validLabel(profile.label)) {
+    throw new Error('Invalid Claude profile');
+  }
+  return {...providers.get('claude'), id:`claude:${kind}:${name}`, kind, name, label:profile.label};
+}
+
 function profiles(raw) {
   const config = raw === null ? {autoRefresh:false} : JSON.parse(raw);
-  const {providers:ids = [...providers.keys()], labels = {}, autoRefresh = false, openrouterProject} = config;
-  if (!Object.keys(config).length || Object.keys(config).some(k => !['providers','labels','autoRefresh','openrouterProject'].includes(k)) ||
-      typeof autoRefresh !== 'boolean' || (openrouterProject !== undefined &&
-        (typeof openrouterProject !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(openrouterProject))) || !Array.isArray(ids) ||
-      new Set(ids).size !== ids.length || !ids.every(id => providers.has(id)) ||
+  const {providers:ids = defaults, labels = {}, autoRefresh = false,
+    openrouterProject, claudeProfiles = []} = config;
+  const allowed = ['providers','labels','autoRefresh','openrouterProject','claudeProfiles'];
+  if (!Object.keys(config).length || Object.keys(config).some(k => !allowed.includes(k)) ||
+      typeof autoRefresh !== 'boolean' || (openrouterProject !== undefined && !validName(openrouterProject)) ||
+      !Array.isArray(ids) || !ids.every(id => providers.has(id)) || !Array.isArray(claudeProfiles) ||
       !labels || typeof labels !== 'object' || Array.isArray(labels) || Object.entries(labels).some(([id, label]) =>
-        !providers.has(id) || typeof label !== 'string' || !label.trim() || label.length > 40 || /[\u0000-\u001f\u007f]/.test(label))) {
+        !providers.has(id) || !validLabel(label))) {
     throw new Error('Invalid configuration');
   }
-  const entries = ids.map(id => ({id, ...providers.get(id), label:labels[id] ?? providers.get(id).label}));
+  const extras = claudeProfiles.map(extraClaude);
+  const keys = ids.concat(extras.map(entry => entry.id));
+  if (new Set(keys).size !== keys.length) throw new Error('Duplicate account');
+  const entries = ids.flatMap(id => {
+    const entry = {id, ...providers.get(id), label:labels[id] ?? providers.get(id).label};
+    return id === 'claude' ? [entry, ...extras] : [entry];
+  });
   return {entries, autoRefresh, openrouterProject};
 }
 
@@ -83,15 +103,28 @@ const overrides = [
   'CODEX_HOME', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'CODEX_API_KEY', 'CODEX_ACCESS_TOKEN', 'OPENROUTER_API_KEY',
 ].flatMap(name => ['-u', name]);
 
-async function read({id, label, source, parse}, exec, home, now, project) {
+const profileErrors = new Map([
+  [20, 'Private host profile unavailable'], [21, 'Local Podman or Distrobox unavailable'],
+  [22, 'Distrobox not running'], [23, 'Distrobox needs a separate home'],
+  [125, 'Distrobox execution failed'], [126, 'Profile helper unavailable'], [127, 'Profile helper or Node unavailable'],
+]);
+
+function query({id,kind,name}, exec, home, app, project) {
+  if (kind) return exec('python3', ['-IB', `${app}/mods/account-usage/claude_profile.py`, kind, name],
+    {cwd:home, timeout:17000});
+  const args = [...overrides];
+  if (id === 'openrouter' && project) args.push(`SECRET_API_KEY_PROJECT=${project}`);
+  args.push(`${home}/bin/${id}-quota`, '--timeout-ms','10000');
+  return exec('/usr/bin/env', args, {cwd:home, timeout:13000});
+}
+
+async function read(entry, exec, home, app, now, project) {
+  const {id, label, source, parse} = entry;
   const row = {id, label};
-  if (!source) return {...row, error:'Unavailable · separate environment'};
+  if (!source) return {...row, error:'Replace claude-secondary with claudeProfiles'};
   try {
-    // Only the default host profiles, even when Herdr was opened from a project shell.
-    const args = [...overrides];
-    if (id === 'openrouter' && project) args.push(`SECRET_API_KEY_PROJECT=${project}`);
-    args.push(`${home}/bin/${id}-quota`, '--timeout-ms','10000');
-    const result = await exec('/usr/bin/env', args, {cwd:home, timeout:13000});
+    const result = await query(entry,exec,home,app,project);
+    if (entry.kind && profileErrors.has(result.code)) return {...row,error:profileErrors.get(result.code)};
     if (result.code === 127 || result.code === 126) return {...row,error:'Helper or Node unavailable'};
     if (result.stdout.length > 65536) throw new Error('Oversize');
     const data = JSON.parse(result.stdout);
@@ -99,14 +132,15 @@ async function read({id, label, source, parse}, exec, home, now, project) {
     if (result.code !== 0 || data.status !== 'ok') {
       const kind = data.error?.kind;
       // Like Pi, never keep calling Claude if /usage might have invoked a model.
-      const stopped = id === 'claude' && kind === 'unexpected-response';
+      const stopped = parse === claude && kind === 'unexpected-response';
       return {...row, stopped, error:stopped ? 'Unexpected response · auto checks paused' : errors.get(kind) ?? 'Usage unavailable'};
     }
     const at = typeof data.fetchedAt === 'string' ? Date.parse(data.fetchedAt) : NaN;
     if (!Number.isFinite(at) || at > now + 30000) throw new Error('Invalid timestamp');
     return {...row, at, ...parse(data)};
   } catch {
-    return {...row, error:'Usage unavailable'}; // Never forward helper output or host errors to the UI.
+    // Never forward helper output or host errors to the UI.
+    return {...row, error:entry.kind ? 'Profile usage unavailable' : 'Usage unavailable'};
   }
 }
 
@@ -126,6 +160,10 @@ export class Usage {
   revision = 0;
   next = 0;
   retry = new Map();
+
+  constructor(app) {
+    this.app = app;
+  }
 
   async refresh(config, exec, home, now = Date.now(), automatic = false, shown = () => true) {
     if (this.busy || (automatic && now < this.next)) return;
@@ -149,7 +187,7 @@ export class Usage {
         }
         const last = previous.get(id);
         if (last?.at && last.label === label) this.rows[i] = last;
-        const row = await read(entry,exec,home,now,openrouterProject);
+        const row = await read(entry,exec,home,this.app,now,openrouterProject);
         if (entry.source && row.error) {
           const delay = Math.min((backoff?.delay ?? period / 2) * 2, 30 * 60000);
           this.retry.set(id,{delay,until:row.stopped ? Infinity : now + delay,error:row.error});
@@ -193,7 +231,7 @@ export function compactSegments(width, cells) {
 }
 
 export function summary(rows, now, width = 0) {
-  return rows.filter(r => r.id !== 'claude-secondary').map(r => {
+  return rows.filter(r => defaults.includes(r.id)).map(r => {
     const current = label => r.windows?.find(w => w.label === label && w.used !== null && !windowState(w,now).expired);
     const week = current('Weekly'), session = current('Session');
     const cell = pick => {

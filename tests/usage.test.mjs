@@ -19,9 +19,10 @@ const result = (fields, code = 0) => ({code, stdout:JSON.stringify({schemaVersio
   fetchedAt:new Date(now).toISOString(), ...fields})});
 function fixture(config = null, overrides = {}) {
   const calls = [];
-  const usage = new Usage();
-  const refresh = (at = now, auto = false, shown = () => true) => usage.refresh(async () => config, async (cmd, args, options) => {
+  const usage = new Usage('/app');
+  const refresh = (at = now, auto = false, shown = () => true) => usage.refresh(async () => typeof config === 'function' ? config() : config, async (cmd, args, options) => {
     calls.push({cmd,args,options});
+    if (cmd === 'python3') return overrides.profile(args.at(-1));
     const name = args.at(-3).split('/').pop().replace('-quota','');
     if (name in overrides) return overrides[name]();
     return result(reports[name]);
@@ -45,8 +46,8 @@ test('manual refresh, single flight, fixed local helpers and no secondary accoun
     assert.deepEqual(args.slice(-2), ['--timeout-ms','10000']);
     assert.deepEqual(options, {cwd:'/example',timeout:13000});
   }
-  const [claude, secondary, codex, router] = usage.rows;
-  assert.match(secondary.error, /Unavailable/);
+  assert.deepEqual(usage.rows.map(row=>row.id), ['claude','codex','openrouter']);
+  const [claude, codex, router] = usage.rows;
   assert.deepEqual(claude.windows.map(w=>w.used),[0,73.4,104]);
   assert.equal(codex.credits,'126.44');
   assert.equal(router.remaining,'-$12.35');
@@ -81,7 +82,7 @@ test('narrow reminder keeps gauges, while tooltips and panel retain precise valu
   assert.equal(compactSegments(185,cells.slice(0,2)).claude,5);
   assert.equal(cells[2].compact,'-$12');
   assert.equal(cells[2].value,'-$12.35');
-  assert.equal(usage.rows[3].remaining,'-$12.35');
+  assert.equal(usage.rows[2].remaining,'-$12.35');
   assert.ok(summary(usage.rows,now+3600000).every(c=>c.used===null));
 });
 
@@ -184,7 +185,7 @@ test('fast reports publish while slow ones are still pending',async()=>{
   const task = refresh(now,true);
   await new Promise(setImmediate);
   assert.equal(usage.busy,true);
-  assert.equal(usage.rows[3].remaining,'-$12.35');
+  assert.equal(usage.rows[2].remaining,'-$12.35');
   assert.equal(usage.rows[0].loading,true);
   finish(result(reports.claude));
   await task;
@@ -202,6 +203,76 @@ test('back off individual failures and stop automatic Claude checks on unexpecte
   assert.equal(count('claude'),1);
   assert.equal(count('codex'),3);
   assert.equal(count('openrouter'),4);
+});
+
+const personal = {label:'One', personalHost:'first'};
+const box = {label:'Two', distrobox:'second'};
+const reportAt = usedPercent => result({...reports.claude, windows:[{label:'Current session',usedPercent}]});
+
+test('one personal account uses only the fixed launcher and never enters the reminder', async()=>{
+  const {usage,calls,refresh} = fixture(JSON.stringify({providers:['claude'],claudeProfiles:[personal]}),
+    {profile:()=>reportAt(91)});
+  await refresh();
+  assert.deepEqual(usage.rows.map(row=>[row.label,row.windows[0].used]), [['Claude',0],['One',91]]);
+  assert.deepEqual(calls[1], {cmd:'python3',args:['-IB','/app/mods/account-usage/claude_profile.py','personalHost','first'],
+    options:{cwd:'/example',timeout:17000}});
+  for (const width of [160,300]) assert.deepEqual(summary(usage.rows,now,width).map(c=>c.label),['Claude']);
+});
+
+test('profiles retain independent readings and backoff across reorder and relabel',async()=>{
+  const profiles = [personal,box,{label:'Three',distrobox:'third'}];
+  const hits = [];
+  const {usage,refresh,calls} = fixture(()=>JSON.stringify({autoRefresh:true,claudeProfiles:profiles}),{
+    profile:name=>{
+      hits.push(name);
+      if (name==='first') return result({...reports.claude,status:'error',error:{kind:'unexpected-response'}},1);
+      if (name==='second') return {code:22,stdout:'private detail'};
+      return reportAt(76);
+    },
+  });
+  await refresh(now,true);
+  assert.deepEqual(usage.rows.map(r=>r.label),['Claude','One','Two','Three','Codex','OpenRouter']);
+  assert.deepEqual(calls[2].args.slice(-2),['distrobox','second']);
+  assert.match(usage.rows[1].error,/paused/);
+  assert.match(usage.rows[2].error,/not running/i);
+  profiles.reverse();
+  profiles[1] = {...box,label:'Renamed'};
+  for (let i=1;i<=3;i++) await refresh(now+i*period,true);
+  assert.deepEqual(hits,['first','second','third','third','second','third','third','second']);
+  assert.equal(usage.rows[1].windows[0].used,76);
+  assert.equal(usage.rows[2].label,'Renamed');
+  assert.doesNotMatch(JSON.stringify(usage.rows),/private detail/);
+  assert.deepEqual(summary(usage.rows,now).map(c=>c.label),['Claude','Codex','OpenRouter']);
+  await refresh(now+4*period);
+  assert.equal(hits.at(-1),'first');
+});
+
+test('a missing profile clears only its own gauges; no fallback or label-based reuse',async()=>{
+  let selected = personal;
+  const {usage,refresh,calls} = fixture(()=>JSON.stringify({providers:['claude'],claudeProfiles:[selected,box]}),{
+    profile:name=>name==='missing' ? {code:20,stdout:'private'} : reportAt(name==='first' ? 14 : 81),
+  });
+  await refresh();
+  assert.deepEqual(usage.rows.map(row=>row.windows[0].used),[0,14,81]);
+  selected = {...personal,personalHost:'missing'};
+  await refresh();
+  assert.match(usage.rows[1].error,/host profile unavailable/);
+  assert.deepEqual(usage.rows.map(row=>row.windows?.[0].used),[0,undefined,81]);
+  assert.equal(calls.filter(c=>c.cmd==='/usr/bin/env').length,2);
+});
+
+test('disabled Claude skips extras; invalid sources, paths, labels and duplicates fail before exec',async()=>{
+  const disabled = fixture(JSON.stringify({providers:['codex'],claudeProfiles:[box]}));
+  await disabled.refresh();
+  assert.equal(disabled.calls.length,1);
+  for (const claudeProfiles of [null,{},[null],[personal,personal],[{...box,...personal}],
+    [{...box,distrobox:'-x'}],[{...personal,personalHost:'../elsewhere'}],[{...box,command:'x'}],
+    [{...personal,label:''}],[{...box,label:'bad\nlabel'}]]) {
+    const {calls,usage,refresh} = fixture(JSON.stringify({claudeProfiles}));
+    await refresh();
+    assert.equal(calls.length,0);
+    assert.ok(usage.error);
+  }
 });
 
 test('invalid project selectors and non-boolean opt-in fail closed',async()=>{
@@ -224,7 +295,7 @@ test('unknown is not zero; no weekly substitution, expired readings or invented 
   await refresh();
   assert.equal(usage.rows[0].windows[1].used,null);
   assert.deepEqual(summary(usage.rows,now).map(x=>x.value),['—','—','—']);
-  assert.equal(usage.rows[2].credits,'Unlimited');
+  assert.equal(usage.rows[1].credits,'Unlimited');
   assert.equal(money('0'),'$0.00');
   assert.equal(money('1.005'),'$1.01');
   assert.equal(money(null),null);
@@ -236,6 +307,7 @@ test('local choices change order and labels, never supply commands or account pa
   await refresh();
   assert.equal(calls.length,1);
   assert.equal(usage.rows[0].label,'Example');
+  assert.match(usage.rows[1].error, /claudeProfiles/);
   assert.equal(summary(usage.rows,now).length,1);
   for(const cfg of ['{','null','{}','{"providers":["../bin/x"]}','{"providers":["codex","codex"]}',
     '{"providers":["claude"],"configDir":"/other"}', '{"providers":["constructor"]}']) {
@@ -254,12 +326,12 @@ test('failures stay per provider, clear prior data and never surface command out
   await refresh();
   assert.doesNotMatch(JSON.stringify(usage),/raw host text/);
   assert.equal(usage.rows[0].windows,undefined);
-  assert.equal(usage.rows[2].credits,'126.44');
-  assert.match(usage.rows[3].error,/project/i);
+  assert.equal(usage.rows[1].credits,'126.44');
+  assert.match(usage.rows[2].error,/project/i);
   for(const bad of [result(reports.claude),result({...reports.codex,schemaVersion:2}),
     result({...reports.codex,fetchedAt:'invalid'}),result(reports.codex,1),{code:0,stdout:'not JSON'}]) {
     overrides.codex=()=>bad;
     await refresh();
-    assert.ok(usage.rows[2].error);
+    assert.ok(usage.rows[1].error);
   }
 });
