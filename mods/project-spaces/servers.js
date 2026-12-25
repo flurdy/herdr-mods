@@ -12,10 +12,11 @@ const clean = value => value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u
 const note = (message, color) => div().flex_none().px(12).py(8).text_size(12).text_color(color).whitespace_normal().child(message);
 
 function server(t, row, id, key) {
-  const name = clean(row.name), label = clean(row.term?.label ?? row.project);
+  const name = clean(row.name), label = clean(row.detail ?? row.project);
   const title = div().id(id).flex_1().min_w(0).truncate().font_medium().child(name);
   if (row.term) {
-    const hint = `Focus ${label} · ${row.term.address}`;
+    const {label:terminal, address} = row.term;
+    const hint = `Focus ${clean(terminal)}${terminal === address ? '' : ` · ${address}`}`;
     title.role('button').accessibility_label(`${name}: ${hint}`).tooltip(hint).cursor_pointer()
       .hover(s => s.text_color(t.accent)).on_click(() => {
         if (current()?.key === key) run('pane.focus', {pane:row.term.pane});

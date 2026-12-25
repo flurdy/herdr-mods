@@ -70,17 +70,51 @@ def command(pid):
         return stream.read(4096)
 
 
-def tooling(pid, name):
+def identify(pid, name):
+    """Only inspect scoped listeners. Return display labels, never command arguments."""
     if TOOLS.search(name.encode()):
-        return True
-    if name.lower().startswith(("node", "python", "bun", "deno", "java", "uvx", "npx")):
-        # Only classify the scoped listener itself, never its parent agent. No argv leaves this process.
-        return bool(TOOLS.search(command(pid)))
-    return False
+        return None
+    if name.startswith("next-server"):
+        return {"name": "Next.js", "runtime": "Node.js"}
+    if not name.lower().startswith(
+        ("mainthread", "node", "python", "bun", "deno", "java", "uvx", "npx")
+    ):
+        return {"name": name}
+
+    raw = command(pid)
+    if TOOLS.search(raw):
+        return None
+    executable, *args = raw.rstrip(b"\0").split(b"\0")
+    binary = executable.rsplit(b"/", 1)[-1]
+    if binary.startswith(b"next-server"):
+        return {"name": "Next.js", "runtime": "Node.js"}
+    if binary in (b"node", b"nodejs") or name in ("node", "nodejs"):
+        # Match the entry point, not a directory or an argument passed to the app.
+        script = next((arg for arg in args if not arg.startswith(b"-")), b"")
+        launcher = script.rsplit(b"/", 1)[-1]
+        if launcher in (b"vite", b"vite.js", b"vite.mjs"):
+            return {"name": "Vite", "runtime": "Node.js"}
+        if launcher in (b"next", b"next.js"):
+            return {"name": "Next.js", "runtime": "Node.js"}
+        if launcher == b"expo" or script.endswith(
+            (b"/expo/bin/cli", b"/@expo/cli/build/bin/cli")
+        ):
+            return {"name": "Expo", "runtime": "Node.js"}
+        return {"name": "Node.js"}
+    if binary == b"java" or name == "java":
+        if any(arg.startswith((b"scala.tools.", b"dotty.tools.")) for arg in args):
+            return {"name": "Scala", "runtime": "JVM"}
+        if any(
+            re.fullmatch(rb"(?:.*/)?sbt-launch(?:-[\d.]+)?\.jar", arg) for arg in args
+        ):
+            return {"name": "sbt", "runtime": "JVM"}
+        return {"name": "Java"}
+    return {"name": name if name != "MainThread" else "Unknown server"}
 
 
 def match(foregrounds, sockets):
     info = cache(process)
+    identity = cache(identify)
     # A foreground job may be a sibling of a background server. Start at
     # the controlling terminal's session leader, then require actual ancestry.
     roots = {}
@@ -113,16 +147,12 @@ def match(foregrounds, sockets):
                 node = info(current)
                 current = node[1] if node else 0
             index = roots.get(current)
-            if (
-                index is None
-                or not listener
-                or (index, port) in seen
-                or tooling(pid, listener[0])
-            ):
+            if index is None or not listener or (index, port) in seen:
                 continue
-            rows.append(
-                {"terminal": index, "name": listener[0], "port": port, "local": local}
-            )
+            labels = identity(pid, listener[0])
+            if not labels:
+                continue
+            rows.append({"terminal": index, **labels, "port": port, "local": local})
             seen.add((index, port))
         except (ProcessLookupError, FileNotFoundError):
             continue

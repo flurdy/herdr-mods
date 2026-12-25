@@ -18,6 +18,8 @@ Space without taking navigation space from the left sidebar. The list refreshes 
 10 seconds while visible, or on **↻**. It cannot stop or restart anything.
 
 - **Development** shows TCP listeners descended from this Space’s terminal sessions.
+  Recognised launchers show names such as **Vite**, **Next.js**, **Expo**, **Scala**
+  or **sbt** with the runtime beside the terminal. Ports never determine the name.
   Click a process name to focus its terminal. Requires Linux, Python 3.10+, readable
   `/proc` and `ss` or `lsof`. Known agent and tooling processes are filtered, not
   their children. A detached process no longer descended from the terminal cannot be

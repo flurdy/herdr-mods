@@ -34,7 +34,10 @@ async function listeners(terms, exec, home, app) {
   const result = await exec('python3', args, {cwd:home, timeout:5000});
   if (result.code !== 0) throw Error();
   const {rows,error} = JSON.parse(result.stdout);
-  return {rows:rows.map(row => ({...row,term:terms[row.terminal]})),error};
+  return {rows:rows.map(row => {
+    const term = terms[row.terminal];
+    return {...row,term,detail:[row.runtime,term.label].filter(Boolean).join(' · ')};
+  }),error};
 }
 
 // Docker repeats IPv4/IPv6 bindings. Ignore exposed-only ports and never use a reported host as a URL.

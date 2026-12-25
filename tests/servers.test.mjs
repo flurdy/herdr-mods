@@ -35,12 +35,12 @@ test('later terminal matches Compose once; map only published ports; focus by ac
   const calls = [];
   const exec = async (cmd,args,options)=>{
     calls.push([cmd,args,options]);
-    if(cmd==='python3') return ok(JSON.stringify({rows:[{terminal:1,port:5173,name:'node',local:true}],error:null}));
+    if(cmd==='python3') return ok(JSON.stringify({rows:[{terminal:1,port:5173,name:'Vite',runtime:'Node.js',local:true}],error:null}));
     return ok(args.includes('ps') ? docker : projects);
   };
   const result = await readServers(context(space,[...panes,{...panes[1],terminal:'t4',pane:'5'}]),exec,home,'/app');
   assert.deepEqual(result.errors,[]);
-  assert.deepEqual(result.native.map(r=>[r.name,r.term.pane,r.term.label]),[['node','2','API']]);
+  assert.deepEqual(result.native.map(r=>[r.name,r.term.pane,r.detail]),[['Vite','2','Node.js · API']]);
   assert.deepEqual(result.compose.map(r=>[r.name,r.ports.map(p=>p.port)]),[['api',[3000,3001]],['db',[5432]],['worker',[]]]);
   assert.equal(url(result.compose[0].ports[0]),'http://localhost:3000');
   assert.equal(url(result.compose[1].ports[0]),null);

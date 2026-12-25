@@ -56,14 +56,76 @@ LISTEN 0 32 *:22 *:* uid:1234 ino:43"""
             self.assertEqual(
                 rows,
                 [
-                    {"terminal": 0, "name": "node", "port": 3012, "local": True},
-                    {"terminal": 0, "name": "java", "port": 3015, "local": True},
+                    {"terminal": 0, "name": "Node.js", "port": 3012, "local": True},
+                    {"terminal": 0, "name": "Java", "port": 3015, "local": True},
                 ],
             )
             self.assertEqual(servers.match([20], sockets)[0][0]["name"], "vite")
             self.assertEqual(servers.match([None, 11], sockets)[0][0]["terminal"], 1)
             self.assertEqual(servers.match([None, 30], sockets), ([], True))
             self.assertEqual(servers.match([10, 11], sockets), ([], True))
+
+    def test_main_thread_identifies_vite_without_exposing_arguments(self):
+        with (
+            patch.object(servers, "process", return_value=("MainThread", 1, 10, 40)),
+            patch.object(
+                servers,
+                "command",
+                return_value=b"/bin/node\0/private/node_modules/.bin/vite\0--host\0example",
+            ),
+        ):
+            rows, limited = servers.match([10], {(10, 5173, True)})
+        self.assertFalse(limited)
+        self.assertEqual(
+            rows,
+            [
+                {
+                    "terminal": 0,
+                    "name": "Vite",
+                    "runtime": "Node.js",
+                    "port": 5173,
+                    "local": True,
+                }
+            ],
+        )
+
+    def test_runtime_and_launcher_names_are_not_port_guesses(self):
+        cases = [
+            (
+                "node",
+                b"node\0--enable-source-maps\0/app/vite/bin/vite.js",
+                "Vite",
+                "Node.js",
+            ),
+            ("MainThread", b"node\0/app/next/dist/bin/next\0dev", "Next.js", "Node.js"),
+            ("next-server (v1", b"next-server (v15.0.1)", "Next.js", "Node.js"),
+            (
+                "MainThread",
+                b"node\0/app/node_modules/expo/bin/cli\0start",
+                "Expo",
+                "Node.js",
+            ),
+            ("node", b"node\0/app/.bin/expo", "Expo", "Node.js"),
+            ("java", b"java\0-jar\0/opt/sbt-launch.jar\0run", "sbt", "JVM"),
+            ("java", b"java\0scala.tools.nsc.MainGenericRunner\0App", "Scala", "JVM"),
+            ("MainThread", b"node\0/private/vite/custom.js\0vite", "Node.js", None),
+            ("MainThread", b"node\0/project/mcp-server/index.js", None, None),
+            ("MainThread", b"node\0/bin/pi", None, None),
+            ("java", b"java\0-jar\0/private/app.jar", "Java", None),
+        ]
+        for comm, command, name, runtime in cases:
+            with (
+                self.subTest(comm=comm, name=name),
+                patch.object(servers, "process", return_value=(comm, 1, 10, 40)),
+                patch.object(servers, "command", return_value=command),
+            ):
+                rows, _ = servers.match([10], {(10, 5173, True)})
+                if name is None:
+                    self.assertEqual(rows, [])
+                else:
+                    self.assertEqual(
+                        (rows[0]["name"], rows[0].get("runtime")), (name, runtime)
+                    )
 
     def test_proc_stat_preserves_names_and_matches_by_terminal(self):
         # proc stat names can contain spaces, even closing parentheses.
