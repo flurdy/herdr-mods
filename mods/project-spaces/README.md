@@ -9,35 +9,41 @@ Spaces are temporary.
   Click again to restore the split. On the narrow rail, use the chevron or folded mark.
 
 Herdr stores bookmarks locally in `project-spaces.bookmarks` in shared state.
-The sidebar uses Git, `hc`, shell helpers and `herdr-app`. Container discovery defaults off.
+The sidebar uses Git, `hc`, shell helpers and `herdr-app`. Its container indicators are off by default.
 
 ## Servers
 
-Choose **Servers** in the right panel. Like Files and Changes, it follows the active
-Space without taking navigation space from the left sidebar. The list refreshes every
-10 seconds while visible, or on **↻**. It cannot stop or restart anything.
+Open **Servers** in the right panel to see what’s running in the active local Space.
+It refreshes every 10 seconds while visible. Click **↻** to refresh now.
+The panel is read-only and never scans remote Spaces.
 
-- **Development** shows TCP listeners descended from this Space’s terminal sessions.
-  Recognised launchers show names such as **Vite**, **Next.js**, **Expo**, **Scala**
-  or **sbt** with the runtime beside the terminal. Ports never determine the name.
-  Click a process name to focus its terminal. Requires Linux, Python 3.10+, readable
-  `/proc` and `ss` or `lsof`. Known agent and tooling processes are filtered, not
-  their children. A detached process no longer descended from the terminal cannot be
-  attributed. Commands and arguments aren't shown.
-- **Docker Compose** groups running containers by project and service. It uses the
-  local Docker socket (`/var/run/docker.sock`) and the Compose plugin, independent
-  of the left sidebar’s container switch. Each terminal folder is checked for
-  matching Compose projects up to three levels below it, skipping home and broad
-  parent folders. Compose tracks projects, not launching terminals: two Spaces
-  pointing at the same project can show the same stack.
-- **↗** opens `http://localhost:<port>`. Common non-web ports and addresses not
-  bound to localhost or all interfaces are display-only. No protocol probes are sent.
-  Remote Spaces do not scan this machine.
+- **Development:** click a server name to focus its terminal. For example, **Vite**
+  shows **Node.js** and the terminal name underneath. Workbench recognises Vite,
+  Next.js, Expo, Scala and sbt from their launchers, not their port numbers.
+- **Docker Compose:** see running services grouped by project, with their published
+  TCP ports. This works even when the sidebar’s container indicators are off.
+- **Ports:** click **↗** to open `http://localhost:<port>`. Common non-web ports
+  and ports bound only to other addresses are display-only. Workbench doesn’t
+  probe services to check whether they speak HTTP.
 
-For an existing standalone Workbench layout, [refresh the mods](../../docs/guide.md#upgrading)
-first. After PRs is enabled, `make servers-plan` previews the new tab and
-`make enable-servers` backs up the layout and appends it. Linked layouts already
-include it.
+### How servers are found
+
+**Development** requires Linux, Python 3.10+, readable `/proc` and `ss` or `lsof`.
+Workbench follows the process tree of each terminal. It filters out known agent
+and tooling processes but keeps servers they start. Servers that leave the
+terminal’s process tree won’t appear. Command arguments aren’t displayed.
+
+**Docker Compose** requires the Compose plugin and access to the local Docker
+socket (`/var/run/docker.sock`). Workbench matches projects in each terminal’s
+folder or up to three levels below it, skipping home and broad parent folders.
+Two Spaces pointing at the same project can show the same stack.
+
+### Adding Servers to an existing layout
+
+Linked layouts already include Servers. For a standalone Workbench copy,
+[update the mods](../../docs/guide.md#upgrading) first and make sure **PRs** is
+present. Preview with `make servers-plan`. Then `make enable-servers` backs up
+the layout and adds the tab.
 
 ## Git arrows
 

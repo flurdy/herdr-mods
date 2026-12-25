@@ -46,10 +46,12 @@
   </g>
   <text x="293" y="30" class="blue mono">&gt;_</text>
   <text x="324" y="30" class="heading">Atlas</text>
-  <path d="M282 47h105M785 47h96" stroke="#85bcff" stroke-width="2"/>
-  <text x="726" y="30" class="dim">Files</text>
-  <text x="795" y="30" class="blue heading">Changes</text>
-  <text x="899" y="30" class="dim">Beads</text>
+  <path d="M282 47h105M625 47h94" stroke="#85bcff" stroke-width="2"/>
+  <text x="564" y="30" class="dim">Files</text>
+  <text x="635" y="30" class="blue heading">Changes</text>
+  <text x="736" y="30" class="dim">PRs</text>
+  <text x="798" y="30" class="dim">Beads</text>
+  <text x="880" y="30" class="dim">Servers</text>
   <text x="974" y="30" class="dim">Usage</text>
   <g transform="translate(297 92)">
     <text class="mono"><tspan class="blue">atlas</tspan><tspan class="dim"> / main</tspan></text>
