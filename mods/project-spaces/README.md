@@ -17,6 +17,8 @@ Open **Servers** in the right panel to see what’s running in the active local 
 It refreshes every 10 seconds while visible. Click **↻** to refresh now.
 The panel is read-only and never scans remote Spaces.
 
+![Example Servers panel with Vite and Scala web links and display-only Postgres and Redis ports](../../docs/servers.svg)
+
 - **Development:** click a server name to focus its terminal. For example, **Vite**
   shows **Node.js** and the terminal name underneath. Workbench recognises Vite,
   Next.js, Expo, Scala and sbt from their launchers, not their port numbers.

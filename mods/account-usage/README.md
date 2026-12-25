@@ -1,7 +1,5 @@
 # Usage
 
-![Example session and weekly gauges with reset times](../../docs/usage.svg)
-
 Open **Usage** from the tab bar or the reminder above the left footer. **Refresh**
 checks enabled accounts in parallel. Both views show **this computer’s accounts**,
 even in a remote Space. They share one in-memory snapshot across Spaces.
@@ -51,6 +49,10 @@ environment. Keep this file local. Never put tokens, commands or paths in it.
 Click **Refresh** after edits. Invalid settings stop checks before helpers run.
 
 ## Extra Claude profiles
+
+Each extra profile gets its own card with separate limits and reset times.
+
+![Example Usage panel showing independent session and weekly gauges for two Claude profiles](../../docs/usage.svg)
 
 Add `claudeProfiles` to the local file. Each entry needs a short `label` (up to 40
 characters) and **one** selector. For example, using fictitious values:

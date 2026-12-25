@@ -1,28 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="390" height="236" viewBox="0 0 390 236" role="img" aria-labelledby="title">
-  <title id="title">Example Usage panel showing separate Claude session and weekly limits</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="442" viewBox="0 0 390 442" role="img" aria-labelledby="title desc">
+  <title id="title">Usage for two Claude profiles</title>
+  <desc id="desc">Example: the personal and Atlas accounts have independent session and weekly gauges, with local reset times. The Atlas account has used 78% of its weekly limit.</desc>
   <style>
     text { font: 15px system-ui, sans-serif; fill: #e2e6ee }
     .bold { font-weight: 600 }
     .dim { font-size: 13px; fill: #abb6c7 }
     .right { text-anchor: end }
+    .card { fill: none; stroke: #3c4554 }
+    .gauge { stroke-width: 7; stroke-dasharray: 62 6; stroke: #394351 }
+    .green { stroke: #89d9a1 }
+    .yellow { stroke: #edbf6b }
+    .red { stroke: #ff9797 }
   </style>
-  <rect width="390" height="236" rx="10" fill="#171a21"/>
-  <text x="16" y="28" class="bold">Usage</text>
-  <text x="374" y="28" style="fill:#85bcff" class="right">Refresh</text>
-  <rect x="14" y="45" width="362" height="177" rx="9" fill="none" stroke="#3c4554"/>
-  <text x="28" y="72" class="bold">Claude</text>
-  <text x="362" y="72" class="right dim">Updated · 10:00</text>
-  <text x="28" y="102">Session</text>
-  <text x="362" y="102" class="right">18% used</text>
-  <text x="28" y="164">Weekly</text>
-  <text x="362" y="164" class="right">56% used</text>
-  <g stroke-width="8" stroke-dasharray="62 6">
-    <path d="M28 116h334M28 178h334" stroke="#394351"/>
-    <path d="M28 116h62" stroke="#89d9a1"/>
-    <path d="M28 178h198" stroke="#edbf6b"/>
+  <rect width="390" height="442" rx="10" fill="#171a21"/>
+  <text x="16" y="27" class="bold">Usage</text>
+  <text x="374" y="27" style="fill:#85bcff" class="right">Refresh</text>
+  <path d="M0 42h390" stroke="#313642"/>
+  <g transform="translate(0 54)">
+    <rect x="14" width="362" height="170" rx="9" class="card"/>
+    <text x="28" y="25" class="bold">Claude · Personal</text>
+    <text x="362" y="25" class="right dim">Updated · 7 May · 10:00</text>
+    <text x="28" y="55">Session</text>
+    <text x="362" y="55" class="right">18% used</text>
+    <path d="M28 68h334M28 130h334" class="gauge"/>
+    <path d="M28 68h62" class="gauge green"/>
+    <text x="28" y="91" class="dim">Resets 7 May · 13:00</text>
+    <text x="362" y="91" class="right dim">3h 0m</text>
+    <text x="28" y="117">Weekly</text>
+    <text x="362" y="117" class="right">56% used</text>
+    <path d="M28 130h198" class="gauge yellow"/>
+    <text x="28" y="153" class="dim">Resets 10 May · 10:00</text>
+    <text x="362" y="153" class="right dim">3d 0h</text>
   </g>
-  <text x="28" y="140" class="dim">Resets Mon 13:00</text>
-  <text x="362" y="140" class="right dim">3h</text>
-  <text x="28" y="202" class="dim">Resets Thu 10:00</text>
-  <text x="362" y="202" class="right dim">3d</text>
+  <g transform="translate(0 236)">
+    <rect x="14" width="362" height="170" rx="9" class="card"/>
+    <text x="28" y="25" class="bold">Claude · Atlas</text>
+    <text x="362" y="25" class="right dim">Updated · 7 May · 10:00</text>
+    <text x="28" y="55">Session</text>
+    <text x="362" y="55" class="right">32% used</text>
+    <path d="M28 68h334M28 130h334" class="gauge"/>
+    <path d="M28 68h130" class="gauge green"/>
+    <text x="28" y="91" class="dim">Resets 7 May · 11:30</text>
+    <text x="362" y="91" class="right dim">1h 30m</text>
+    <text x="28" y="117">Weekly</text>
+    <text x="362" y="117" class="right">78% used</text>
+    <path d="M28 130h266" class="gauge red"/>
+    <text x="28" y="153" class="dim">Resets 8 May · 14:00</text>
+    <text x="362" y="153" class="right dim">1d 4h</text>
+  </g>
+  <text x="16" y="429" class="dim">Local accounts · Local time · Manual refresh</text>
 </svg>

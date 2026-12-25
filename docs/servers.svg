@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="378" viewBox="0 0 390 378" role="img" aria-labelledby="title desc">
+  <title id="title">Servers in the Atlas Space</title>
+  <desc id="desc">Example: Vite and Scala are listening in two terminals. The atlas Compose project runs postgres and redis. Only the two web ports have open links.</desc>
+  <style>
+    text { font: 15px system-ui, sans-serif; fill: #e2e6ee }
+    .bold { font-weight: 600 }
+    .dim { font-size: 13px; fill: #abb6c7 }
+    .state { font-size: 12px; fill: #abb6c7; text-anchor: end }
+    .port { font-size: 13px; fill: #85bcff; text-anchor: end }
+    .chip { fill: #262d39 }
+    circle { fill: #89d9a1 }
+  </style>
+  <rect width="390" height="378" rx="10" fill="#171a21"/>
+  <text x="16" y="27" class="bold">Servers</text>
+  <path d="M370 17a7 7 0 1 0 1 7m-1-12v6h-6" fill="none" stroke="#abb6c7" stroke-width="1.6"/>
+  <path d="M0 42h390M16 143h358M16 209h358M16 311h358" stroke="#313642"/>
+  <text x="16" y="66" class="dim">Development · 2</text>
+  <g transform="translate(0 94)">
+    <circle cx="21" cy="-5" r="4"/>
+    <text x="34" class="bold">Vite</text>
+    <text x="374" class="state">Listening</text>
+    <text x="16" y="26" class="dim">Node.js · Frontend</text>
+    <rect x="303" y="10" width="71" height="23" rx="5" class="chip"/>
+    <text x="366" y="26" class="port">:5173 ↗</text>
+  </g>
+  <g transform="translate(0 160)">
+    <circle cx="21" cy="-5" r="4"/>
+    <text x="34" class="bold">Scala</text>
+    <text x="374" class="state">Listening</text>
+    <text x="16" y="26" class="dim">JVM · Routes API</text>
+    <rect x="303" y="10" width="71" height="23" rx="5" class="chip"/>
+    <text x="366" y="26" class="port">:8080 ↗</text>
+  </g>
+  <text x="16" y="233" class="dim">Docker Compose · 2</text>
+  <g transform="translate(0 262)">
+    <circle cx="21" cy="-5" r="4"/>
+    <text x="34" class="bold">postgres</text>
+    <text x="374" class="state">Running</text>
+    <text x="16" y="26" class="dim">atlas</text>
+    <rect x="319" y="10" width="55" height="23" rx="5" class="chip"/>
+    <text x="366" y="26" class="dim" text-anchor="end">:5432</text>
+  </g>
+  <g transform="translate(0 332)">
+    <circle cx="21" cy="-5" r="4"/>
+    <text x="34" class="bold">redis</text>
+    <text x="374" class="state">Running</text>
+    <text x="16" y="26" class="dim">atlas</text>
+    <rect x="319" y="10" width="55" height="23" rx="5" class="chip"/>
+    <text x="366" y="26" class="dim" text-anchor="end">:6379</text>
+  </g>
+</svg>

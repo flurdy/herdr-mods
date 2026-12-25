@@ -1,6 +1,6 @@
 # Pull requests
 
-Choose **PRs** in the right panel to see **My open PRs** and PRs **Waiting for my review**, for the repositories in this Space’s workspace.
+Choose **PRs** in the right panel to see your open PRs and review requests across this Space’s workspace.
 
 It starts **off**. Click **Turn on** once per workspace; **Turn off** is at the bottom. Until then it only reads local Git remotes and never contacts GitHub.
 
@@ -11,6 +11,8 @@ It starts **off**. Click **Turn on** once per workspace; **Turn off** is at the 
 ## Handing work to an agent
 
 A button appears only when a PR needs it. Clicking **copies** a command. Nothing is sent.
+
+![Example PRs panel with one change request and a copied review command ready to send to an idle agent](../../docs/pull-requests.svg)
 
 | Button | Shown when | Command |
 | --- | --- | --- |
