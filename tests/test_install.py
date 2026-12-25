@@ -32,8 +32,15 @@ def nodes(node):
         yield from nodes(child)
 
 
-def without_prs():
+def without_servers():
     layout = json.loads((ROOT / LAYOUT).read_text())
+    body = next(n for n in nodes(layout) if n["id"] == "panel-body")
+    assert body["children"].pop()["id"] == "servers"
+    return layout
+
+
+def without_prs():
+    layout = without_servers()
     panel = layout["children"][1]["children"][1]["children"][1]["children"][1]
     assert panel["children"][0]["children"].pop()["id"] == "prs"
     return layout
@@ -431,9 +438,38 @@ class Installation(unittest.TestCase):
             dest.write_text(layout)
             self.make("enable-buttons", success=False)
             self.assertEqual(dest.read_text(), layout)
-        for step in ("enable-panels", "enable-usage", "enable-buttons", "enable-prs"):
+        for step in (
+            "enable-panels",
+            "enable-usage",
+            "enable-buttons",
+            "enable-prs",
+            "enable-servers",
+        ):
             self.make(step)
         self.assertEqual(json.loads(dest.read_text()), expected)
+
+    def test_servers_upgrade_only_appends_the_read_only_panel(self):
+        dest = self.home / LAYOUT
+        original = json.dumps(without_servers())
+        dest.write_text(original)
+        for name in MODS:
+            shutil.copytree(ROOT / "mods" / name, self.home / "mods" / name)
+        self.assertIn(b"Servers", self.make("servers-plan"))
+        self.assertEqual(dest.read_text(), original)
+        self.make("enable-servers")
+        self.assertEqual(
+            json.loads(dest.read_text()), json.loads((ROOT / LAYOUT).read_text())
+        )
+        self.make("enable-servers")
+        (backup,) = (self.home / BACKUPS).iterdir()
+        self.assertEqual((backup / LAYOUT).read_text(), original)
+        self.make("verify-apply")
+        edited = without_servers()
+        edited["personal"] = True
+        for layout in (edited, without_prs()):
+            dest.write_text(json.dumps(layout))
+            self.make("enable-servers", success=False)
+            self.assertEqual(json.loads(dest.read_text()), layout)
 
     def test_prs_upgrade_installs_the_mod_and_appends_one_panel(self):
         dest = self.home / LAYOUT
@@ -448,9 +484,7 @@ class Installation(unittest.TestCase):
         self.assertEqual(dest.read_text(), original)
         self.make("enable-prs")
         self.assertTrue((mod / "prs.py").is_file())
-        self.assertEqual(
-            json.loads(dest.read_text()), json.loads((ROOT / LAYOUT).read_text())
-        )
+        self.assertEqual(json.loads(dest.read_text()), without_servers())
         self.make("enable-prs")
         (backup,) = (self.home / BACKUPS).iterdir()
         self.assertEqual((backup / LAYOUT).read_text(), original)

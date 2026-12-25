@@ -1,7 +1,8 @@
 # Workspace Tabs
 
 **Files**, [Changes](../workspace-changes/README.md), [PRs](../pull-requests/README.md),
-[Beads](../workspace-changes/README.md#beads) and [Usage](../account-usage/README.md)
+[Beads](../workspace-changes/README.md#beads), [Servers](../project-spaces/README.md#servers)
+and [Usage](../account-usage/README.md)
 share the right panel. Click the active button to close it. Each Space remembers
 its selection without changing other layouts or the welcome screen.
 

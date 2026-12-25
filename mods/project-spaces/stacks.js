@@ -12,6 +12,8 @@
 
 import { layout, layoutOptions, exec, shared, setShared } from "herdr";
 import { sh } from "./sh.js";
+import { base, COMPOSE_PROJECT, composeFolder, DEPTH, levels, parent, PS_FORMAT, readCompose, readComposeContainers, tooWide, under } from "./compose.js";
+export { readCompose, readComposeContainers, tooWide };
 
 export function enabled() {
   const prefs = shared("powertools.features");
@@ -23,43 +25,18 @@ export function enabled() {
 }
 const KEY = "spaces-sidebar.stack";
 const FRESH = 10000;
-// How deep under the project folder a stack is looked for: its compose file or `.ddev` folder at
-// most this many folders down (`a/b/.ddev/config.yaml` is 3).
-const DEPTH = 3;
 // More stacks than this under one folder: it holds projects, it isn't one. Nothing is shown.
 const MANY = 4;
 // Starting a DDEV project pulls images the first time: give it all the time exec allows.
 const LONG = 600000;
 
 const COMPOSE = ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"];
-const COMPOSE_PROJECT = "com.docker.compose.project";
-// Read each label directly: Docker's .Labels joins label values and labels with the same comma.
-const PS_FORMAT = [
-  `"project":{{json (.Label "${COMPOSE_PROJECT}")}}`,
-  '"service":{{json (.Label "com.docker.compose.service")}}',
-  '"dependsOn":{{json (.Label "com.docker.compose.depends_on")}}',
-  '"state":{{json .State}}',
-  '"status":{{json .Status}}',
-].join(",");
 // Folders `find` never enters: they are big, and hold other people's compose files.
 const SKIP = ["node_modules", "vendor", ".git", "uploads", "wp-content", ".venv", "venv", "dist", "build", "target", ".devcontainer", ".next", ".cache"];
 
 // The folder's stack files, one per line. The folder is the script's argument, never its text.
 export const FIND = `cd "$1" || exit 0
 find . -maxdepth ${DEPTH + 1} \\( ${SKIP.map((n) => `-name '${n}'`).join(" -o ")} \\) -prune -o \\( -path '*/.ddev/config.yaml' -o ${COMPOSE.map((n) => `-name '${n}'`).join(" -o ")} \\) -type f -print 2>/dev/null | head -n 40`;
-
-const parent = (p) => p.replace(/\/[^/]*$/, "") || "/";
-const base = (p) => p.replace(/\/+$/, "").split("/").pop();
-const under = (p, dir) => p === dir || p.startsWith(`${dir}/`);
-const levels = (p, dir) => p.slice(dir.length).split("/").filter(Boolean).length;
-
-// A folder too wide to look in: the root, a home folder or one holding it, or one just under the root
-// (a disk under /Volumes). A space at home has no project.
-export function tooWide(folder, home) {
-  const f = folder.replace(/\/+$/, "");
-  const h = home.replace(/\/+$/, "");
-  return !f || f.split("/").filter(Boolean).length < 3 || under(h, f);
-}
 
 // `find`'s answer as { ddev: [project folder], compose: [compose file's folder] }.
 export function readFound(stdout, folder) {
@@ -95,38 +72,6 @@ export function readDdev(stdout) {
     } catch {}
   }
   return null;
-}
-
-// `docker compose ls --all --format json`, without DDEV's own stacks (they are its projects). A stack
-// with a compose file in a `.devcontainer` folder is a dev container's (`dev`: the project folder that
-// holds it), made by VS Code or the devcontainer CLI.
-export function readCompose(stdout) {
-  let list;
-  try { list = JSON.parse(stdout || "[]"); } catch { return null; }
-  if (!Array.isArray(list)) return null;
-  return list.filter((c) => typeof c?.Name === "string" && !c.Name.startsWith("ddev-") && !String(c.ConfigFiles ?? "").includes("/.ddev/"))
-    .map((c) => {
-      const files = String(c.ConfigFiles ?? "").split(",").filter(Boolean);
-      const inDev = files.find((f) => f.includes("/.devcontainer/"));
-      return { name: c.Name, files, status: String(c.Status ?? ""), dev: inDev ? inDev.slice(0, inDev.indexOf("/.devcontainer/")) || "/" : null };
-    });
-}
-
-// `docker ps --format` emits one JSON object per line. A broken response cannot prove a stack healthy.
-export function readComposeContainers(stdout) {
-  const projects = new Map();
-  for (const line of stdout.split("\n")) {
-    if (!line.trim()) continue;
-    let c;
-    try { c = JSON.parse(line); } catch { return null; }
-    if (!c?.project || [c.project, c.service, c.dependsOn, c.state, c.status].some((v) => typeof v !== "string")) return null;
-    const completed = c.dependsOn.split(",").map((dep) => dep.trim().split(":"))
-      .filter(([, condition]) => condition === "service_completed_successfully")
-      .map(([service]) => service);
-    if (!projects.has(c.project)) projects.set(c.project, []);
-    projects.get(c.project).push({ service: c.service, state: c.state, status: c.status, completed });
-  }
-  return projects;
 }
 
 // "running" | "partial" (some of it, or unwell) | "stopped" | "busy" (on its way).
@@ -178,8 +123,8 @@ export function stacksFor(folder, home, lists, found) {
     if (!out.some((s) => s.kind === "ddev" && s.dir === dir)) out.push({ id: `ddev:${dir}`, kind: "ddev", name: base(dir), dir, state: "stopped", url: null });
   }
   for (const c of lists?.compose ?? []) {
-    const dir = c.dev ?? (c.files[0] ? parent(c.files[0]) : null);
-    if (dir && under(dir, f) && levels(dir, f) <= DEPTH) out.push({ id: `compose:${c.name}`, kind: "compose", name: c.dev ? base(c.dev) : c.name, dir, state: composeState(c.status, lists.containers?.get(c.name)), project: c.name, dev: Boolean(c.dev) });
+    const dir = composeFolder(c, f);
+    if (dir) out.push({ id: `compose:${c.name}`, kind: "compose", name: c.dev ? base(c.dev) : c.name, dir, state: composeState(c.status, lists.containers?.get(c.name)), project: c.name, dev: Boolean(c.dev) });
   }
   for (const dir of found?.compose ?? []) {
     if (!out.some((s) => s.kind === "compose" && !s.dev && s.dir === dir)) out.push({ id: `compose:${dir}`, kind: "compose", name: base(dir), dir, state: "stopped", project: null });

@@ -89,7 +89,9 @@ def upgraded_layout(original, upgrade="changes"):
     if wallpaper:
         add_wallpaper(expected)
         # The full layout comparison below still rejects personal edits.
-        previous_presets = layout["options"]["wallpaper"] != expected["options"]["wallpaper"]
+        previous_presets = (
+            layout["options"]["wallpaper"] != expected["options"]["wallpaper"]
+        )
         if previous_presets:
             add_wallpaper(expected, ("6", "10", "15"))
     target = {n["id"]: n for n in nodes(expected)}
@@ -104,9 +106,16 @@ def upgraded_layout(original, upgrade="changes"):
             node["content"]["mod"] = "workspace-changes"
             old = True
 
-    # The two-panel variant used the shipped tab bar. Both differences must
-    # match as a pair; do not silently repair a partially edited layout.
+    # New tools append to the stack. Older upgrades must keep their original scope.
     pair = {n.get("id"): n for n in nodes(layout)}
+    if "servers" not in pair:
+        if upgrade == "servers":
+            if "prs" not in pair:
+                raise ValueError("Enable PRs first")
+            pair["panel-body"]["children"].append(target["servers"])
+            old = True
+        else:
+            target["panel-body"]["children"].remove(target["servers"])
     if "prs" not in pair:
         if upgrade == "prs":
             if "usage" not in pair:
@@ -175,7 +184,7 @@ def upgraded_layout(original, upgrade="changes"):
 
     for node in nodes(current):
         content = node.get("content", {})
-        if content.get("mod") == "project-spaces":
+        if content.get("mod") == "project-spaces" and node.get("id") != "servers":
             content.get("props", {}).pop("initialProject", None)
     if current != expected:
         raise ValueError(
@@ -336,6 +345,7 @@ def enable_panel(home, write, upgrade):
             "add switches for the Minimise, Maximise and Close buttons",
         ),
         "prs": ("pull-requests", "add the PRs right panel tool"),
+        "servers": ("project-spaces", "add the read-only Servers right panel tool"),
         "wallpaper": ("workspace-tabs", "set Wallpaper choices to Off, 3%, 6%, 10%"),
     }[upgrade]
     prefix = upgrade + "-"
@@ -447,6 +457,7 @@ def main(action):
         "usage",
         "buttons",
         "prs",
+        "servers",
         "wallpaper",
     ):
         if action in (f"{upgrade}-plan", f"enable-{upgrade}"):

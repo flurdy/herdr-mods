@@ -33,6 +33,7 @@ import { needsGit, sh } from "./sh.js";
 import * as opening from "./open.js";
 import * as external from "./external-apps.js";
 import * as stacks from "./stacks.js";
+import Servers from "./servers.js";
 import Menu, { naming, openMenu } from "./menu.js";
 import Appearance, { removeImport } from "./appearance.js";
 import { EMOJI, folderMark, spaceTile, letterMark } from "./marks.js";
@@ -220,9 +221,9 @@ function keptInOrder(a, b) {
 
 export default class Spaces extends View {
   init(_props, cx) {
-    // Opened by itself as a popup or a dialog: the menu, the naming prompt.
+    // Secondary views never start the sidebar's discovery or action handlers.
     const p = props();
-    const Other = p?.appearance ? Appearance : p?.menu ? Menu : p?.naming ? Naming : p?.agentMenu ? AgentMenu : null;
+    const Other = p?.servers ? Servers : p?.appearance ? Appearance : p?.menu ? Menu : p?.naming ? Naming : p?.agentMenu ? AgentMenu : null;
     if (Other) {
       this.other = new Other();
       this.other.init(cx);
@@ -1682,7 +1683,7 @@ export default class Spaces extends View {
   }
 
   render(cx) {
-    if (this.other) return this.other.render();
+    if (this.other) return this.other.render(cx);
     // The tasks begun here first wait `cx.sleep(0)`: out of the draw, and still this sidebar. Not
     // `await null`: that continuation waits in the job queue every mod shares and can run under
     // another mod, which would then own what it makes (a localStorage write, a task).

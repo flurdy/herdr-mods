@@ -20,6 +20,7 @@ See [Credits](#credits) for the projects we build on.
 | [PRs](mods/pull-requests/README.md) | See your open PRs and review requests, and hand the next step to an agent. |
 | [Beads](mods/workspace-changes/README.md#beads) | Browse tasks, acceptance criteria and comments without claiming work. |
 | [Link Hints](mods/link-hints/README.md) | Open or copy a link on screen without the mouse. |
+| [Servers](mods/project-spaces/README.md#servers) | Find local dev servers and Compose ports for the active Space. |
 | [Usage](mods/account-usage/README.md) | Check Claude and Codex limits and your OpenRouter balance. |
 
 ## Quick start

@@ -441,6 +441,16 @@
                           "content": {
                             "mod": "pull-requests"
                           }
+                        },
+                        {
+                          "id": "servers",
+                          "type": "block",
+                          "content": {
+                            "mod": "project-spaces",
+                            "props": {
+                              "servers": true
+                            }
+                          }
                         }
                       ],
                       "active": "files"
